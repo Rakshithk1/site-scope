@@ -11,7 +11,7 @@
 
 <body>
     <div class="app-container">
-        <!-- Professional Infrastructure Header -->
+        <!-- Infrastructure Header Bar -->
         <header class="navbar">
             <div class="navbar-brand">
                 <svg class="brand-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -38,15 +38,15 @@
 
         <div id="loader" class="loader hidden">
             <div class="spinner"></div>
-            <span>Analyzing domain records and running global DNS resolver queries...</span>
+            <span>Analyzing domain records and querying global resolvers...</span>
         </div>
 
         <div id="error-message" class="error-banner hidden"></div>
 
-        <!-- Main Dashboard Results -->
+        <!-- Main Dashboard Content -->
         <main id="results-section" class="dashboard-main hidden">
 
-            <!-- Domain Title Bar -->
+            <!-- Domain Title Header -->
             <div class="domain-header-bar">
                 <div class="domain-header-title">
                     <span class="status-dot dot-online"></span>
@@ -62,7 +62,7 @@
                 </button>
             </div>
 
-            <!-- SECTION 1: TOP SUMMARY - 4 RESTRAINED FIXED CARDS -->
+            <!-- SECTION 1: TOP SUMMARY - 4 FIXED CARDS -->
             <section class="top-summary-grid">
 
                 <!-- CARD 1: WEBSITE -->
@@ -244,35 +244,46 @@
                 </div>
             </section>
 
-            <!-- SECTION 3: PROMINENT RESTRAINED DNS PROPAGATION SECTION -->
-            <section class="propagation-section">
+            <!-- SECTION 3: V2 MILESTONE 1 — DNS PROPAGATION CHECKER -->
+            <section class="propagation-section" id="dns-propagation-checker">
                 <div class="prop-header">
                     <div class="prop-title-block">
-                        <h2 class="section-title">Global DNS Propagation</h2>
-                        <span class="section-subtitle">Real-time resolution check across global resolver nodes</span>
+                        <h2 class="section-title">DNS Propagation Checker</h2>
+                        <span class="section-subtitle">Querying global resolver nodes for domain resolution
+                            status</span>
                     </div>
 
-                    <!-- Record Type Selector Tabs -->
-                    <div class="record-tabs" id="record-selector-tabs">
-                        <button class="record-tab active" data-type="A">A</button>
-                        <button class="record-tab" data-type="AAAA">AAAA</button>
-                        <button class="record-tab" data-type="CNAME">CNAME</button>
-                        <button class="record-tab" data-type="MX">MX</button>
-                        <button class="record-tab" data-type="NS">NS</button>
-                        <button class="record-tab" data-type="TXT">TXT</button>
+                    <div class="prop-controls">
+                        <div class="select-wrapper">
+                            <label for="record-type-select" class="select-label">Record Type:</label>
+                            <select id="record-type-select" class="record-dropdown">
+                                <option value="A" selected>A (IPv4)</option>
+                                <option value="AAAA">AAAA (IPv6)</option>
+                                <option value="CNAME">CNAME (Alias)</option>
+                                <option value="MX">MX (Mail Exchange)</option>
+                                <option value="NS">NS (Nameservers)</option>
+                                <option value="TXT">TXT (Text)</option>
+                            </select>
+                        </div>
+                        <button id="recheck-prop-btn" class="btn-primary-sm">Check Propagation</button>
                     </div>
                 </div>
 
-                <!-- Propagation Metric Summary -->
+                <!-- Propagation Summary Bar -->
                 <div class="prop-meta-bar">
                     <div class="meta-item">
-                        <span class="meta-label">Primary Resolved Value</span>
+                        <span class="meta-label">Expected Value:</span>
                         <code class="meta-code" id="current-dns-value">Checking...</code>
                     </div>
 
                     <div class="meta-item">
-                        <span class="meta-label">Propagation Ratio</span>
+                        <span class="meta-label">Propagation Ratio:</span>
                         <span class="meta-val" id="prop-match-count">-- / -- matching</span>
+                        <span class="meta-badge" id="prop-percentage-badge">0%</span>
+                    </div>
+
+                    <div class="prop-explanation" id="prop-explanation">
+                        DNS is updated in most tested locations.
                     </div>
 
                     <div class="prop-progress-bar">
@@ -285,9 +296,9 @@
                     <table class="data-table">
                         <thead>
                             <tr>
-                                <th>Location</th>
-                                <th>Resolver Node</th>
-                                <th>Resolved Value</th>
+                                <th>Country / City</th>
+                                <th>Resolver Provider</th>
+                                <th>Returned DNS Value</th>
                                 <th class="text-right">Status</th>
                             </tr>
                         </thead>
@@ -298,6 +309,28 @@
                         </tbody>
                     </table>
                 </div>
+
+                <!-- Collapsible Technical Details Area -->
+                <details class="tech-details-wrap">
+                    <summary class="tech-details-summary">Technical Query Details ▾</summary>
+                    <div class="tech-details-body">
+                        <table class="tech-table">
+                            <thead>
+                                <tr>
+                                    <th>Resolver IP</th>
+                                    <th>Provider</th>
+                                    <th>Latency</th>
+                                    <th>Query Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tech-details-body">
+                                <tr>
+                                    <td colspan="4" class="text-center">No query data available.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
             </section>
 
             <!-- SECTION 4: SECURITY & INFRASTRUCTURE PANELS -->

@@ -9,7 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const scannedDomainName = document.getElementById('scanned-domain-name');
     const scanTimestamp = document.getElementById('scan-timestamp');
 
-    // Summary Card Dots & Text
+    // Summary Card Indicators
     const sumWebDot = document.getElementById('sum-web-dot');
     const sumWebCode = document.getElementById('sum-web-code');
     const sumWebTime = document.getElementById('sum-web-time');
@@ -59,12 +59,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const detDomNs = document.getElementById('det-dom-ns');
     const detDomExp = document.getElementById('det-dom-exp');
 
-    // DNS Propagation Elements
-    const recordTabs = document.getElementById('record-selector-tabs');
+    // V2 DNS Propagation Checker Elements
+    const recordTypeSelect = document.getElementById('record-type-select');
+    const recheckPropBtn = document.getElementById('recheck-prop-btn');
     const currentDnsValue = document.getElementById('current-dns-value');
     const propMatchCount = document.getElementById('prop-match-count');
+    const propPercentageBadge = document.getElementById('prop-percentage-badge');
+    const propExplanation = document.getElementById('prop-explanation');
     const propProgressFill = document.getElementById('prop-progress-fill');
     const propTableBody = document.getElementById('propagation-table-body');
+    const techDetailsBody = document.getElementById('tech-details-body');
 
     // Security & Infrastructure Lists
     const securityChecklist = document.getElementById('security-checklist');
@@ -72,7 +76,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const API_BASE = 'http://localhost:5000/api';
     let currentDomain = '';
-    let selectedRecordType = 'A';
 
     // Handle Form Submit
     form.addEventListener('submit', (e) => {
@@ -130,16 +133,16 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Handle Record Tabs
-    recordTabs.addEventListener('click', (e) => {
-        const target = e.target;
-        if (target.classList.contains('record-tab')) {
-            document.querySelectorAll('.record-tab').forEach(t => t.classList.remove('active'));
-            target.classList.add('active');
-            selectedRecordType = target.dataset.type;
-            if (currentDomain) {
-                fetchDnsPropagation(currentDomain, selectedRecordType);
-            }
+    // V2 DNS Propagation Record Type Dropdown & Recheck Button
+    recordTypeSelect.addEventListener('change', () => {
+        if (currentDomain) {
+            fetchDnsPropagation(currentDomain, recordTypeSelect.value);
+        }
+    });
+
+    recheckPropBtn.addEventListener('click', () => {
+        if (currentDomain) {
+            fetchDnsPropagation(currentDomain, recordTypeSelect.value);
         }
     });
 
@@ -172,8 +175,8 @@ document.addEventListener('DOMContentLoaded', () => {
             renderSecurityAndInfra(data);
             resultsSection.classList.remove('hidden');
 
-            // Fetch propagation in parallel
-            fetchDnsPropagation(domain, selectedRecordType);
+            // Fetch propagation automatically for currently selected record type
+            fetchDnsPropagation(domain, recordTypeSelect.value);
 
         } catch (error) {
             errorMsg.textContent = error.message || 'Unable to connect to SiteScope backend service.';
@@ -362,15 +365,20 @@ document.addEventListener('DOMContentLoaded', () => {
     async function fetchDnsPropagation(domain, recordType) {
         currentDnsValue.textContent = 'Querying...';
         propMatchCount.textContent = 'Querying resolvers...';
-        propProgressFill.style.width = '15%';
+        propPercentageBadge.textContent = '0%';
+        propExplanation.textContent = 'Checking DNS propagation across global locations...';
+        propProgressFill.style.width = '20%';
 
+        // Professional loading state with placeholder rows
         propTableBody.innerHTML = `
-            <tr>
-                <td colspan="4" class="text-center" style="padding: 0.8rem;">
-                    Querying 14 global DNS resolvers for <strong>${recordType}</strong> records...
-                </td>
-            </tr>
+            <tr><td>Mountain View, US</td><td>Google Public DNS</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
+            <tr><td>Ashburn, US</td><td>Cloudflare DNS</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
+            <tr><td>London, UK</td><td>OpenDNS UK Node</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
+            <tr><td>Frankfurt, DE</td><td>Quad9 EU Central</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
+            <tr><td>Mumbai, IN</td><td>Google India Node</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
         `;
+
+        techDetailsBody.innerHTML = `<tr><td colspan="4" class="text-center">Query in progress...</td></tr>`;
 
         try {
             const response = await fetch(`${API_BASE}/dns-propagation`, {
@@ -380,54 +388,76 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             const data = await response.json();
-            if (!response.ok) throw new Error(data.error);
+            if (!response.ok) throw new Error(data.error || 'Propagation query failed');
 
             renderPropagationSection(data);
 
         } catch (err) {
-            currentDnsValue.textContent = 'Error';
-            propMatchCount.textContent = 'Check Failed';
+            currentDnsValue.textContent = 'No record found';
+            propMatchCount.textContent = 'Query Error';
+            propPercentageBadge.textContent = '0%';
+            propExplanation.textContent = 'Could not retrieve DNS propagation data for this record.';
             propProgressFill.style.width = '0%';
             propTableBody.innerHTML = `
                 <tr>
-                    <td colspan="4" class="text-center text-danger" style="padding: 0.75rem;">
-                        Could not retrieve propagation data.
+                    <td colspan="4" class="text-center" style="padding: 0.75rem; color: var(--status-danger);">
+                        Propagation test failed. Please try rechecking.
                     </td>
                 </tr>
             `;
+            techDetailsBody.innerHTML = `<tr><td colspan="4" class="text-center">Query failed.</td></tr>`;
         }
     }
 
     function renderPropagationSection(data) {
-        currentDnsValue.textContent = data.primaryValue || 'No record';
-        propMatchCount.textContent = `${data.matchingCount} / ${data.totalTested} matching`;
+        currentDnsValue.textContent = data.primaryValue || 'No record found';
+        propMatchCount.textContent = data.summaryText || `${data.matchingCount} of ${data.totalTested} locations matching`;
+        propPercentageBadge.textContent = `${data.percentage}%`;
+        propExplanation.textContent = data.explanationText || 'DNS propagation check completed.';
         propProgressFill.style.width = `${data.percentage}%`;
 
         if (!data.resolvers || data.resolvers.length === 0) {
-            propTableBody.innerHTML = '<tr><td colspan="4" class="text-center">No resolver response.</td></tr>';
+            propTableBody.innerHTML = '<tr><td colspan="4" class="text-center">No resolver response received.</td></tr>';
+            techDetailsBody.innerHTML = '<tr><td colspan="4" class="text-center">No query detail.</td></tr>';
             return;
         }
 
         const primary = data.primaryValue;
 
+        // Render main resolver table
         propTableBody.innerHTML = data.resolvers.map(r => {
-            const returnedVal = r.values && r.values.length > 0 ? r.values.join(', ') : 'No Record';
+            let returnedVal = 'No Record';
+            if (r.values && r.values.length > 0) {
+                returnedVal = r.values.join(', ');
+            }
 
             let statusText = '<span class="status-indicator"><span class="status-dot dot-success"></span> Match</span>';
-            if (r.status === 'failed' || r.status === 'empty') {
+            if (r.status === 'failed') {
                 statusText = '<span class="status-indicator"><span class="status-dot dot-danger"></span> Failed</span>';
+            } else if (r.status === 'empty' || primary === 'No record found') {
+                statusText = '<span class="status-indicator"><span class="status-dot dot-warning"></span> No Record</span>';
             } else if (primary && !r.values.includes(primary)) {
                 statusText = '<span class="status-indicator"><span class="status-dot dot-warning"></span> Different</span>';
             }
 
             return `
                 <tr>
-                    <td>${r.location}</td>
-                    <td><strong>${r.name}</strong></td>
+                    <td>${r.city}</td>
+                    <td><strong>${r.provider}</strong></td>
                     <td><code>${returnedVal}</code></td>
                     <td class="text-right">${statusText}</td>
                 </tr>
             `;
         }).join('');
+
+        // Render Collapsible Technical Query Details Table
+        techDetailsBody.innerHTML = data.resolvers.map(r => `
+            <tr>
+                <td>${r.ip}</td>
+                <td>${r.provider}</td>
+                <td>${r.responseTimeMs > 0 ? r.responseTimeMs + ' ms' : '--'}</td>
+                <td>${r.queryStatus}</td>
+            </tr>
+        `).join('');
     }
 });
