@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SiteScope — Infrastructure & Security Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Professional Infrastructure Header -->
+        <header class="navbar">
+            <div class="navbar-brand">
+                <svg class="brand-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2">
+                    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+                </svg>
+                <span class="brand-title">SiteScope</span>
+                <span class="brand-badge">PRO</span>
+            </div>
+            <form id="check-form" class="search-form">
+                <div class="search-group">
+                    <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="M21 21l-4.35-4.35" />
+                    </svg>
+                    <input type="text" id="domain-input"
+                        placeholder="Analyze domain or website URL (e.g. cloudflare.com)..." autocomplete="off"
+                        spellcheck="false" required />
+                    <button type="submit" id="check-btn">Run Analysis</button>
+                </div>
+            </form>
+        </header>
+
+        <div id="loader" class="loader hidden">
+            <div class="spinner"></div>
+            <span>Analyzing domain records and running global DNS resolver queries...</span>
+        </div>
+
+        <div id="error-message" class="error-banner hidden"></div>
+
+        <!-- Main Dashboard Results -->
+        <main id="results-section" class="dashboard-main hidden">
+
+            <!-- Domain Title Bar -->
+            <div class="domain-header-bar">
+                <div class="domain-header-title">
+                    <span class="status-dot dot-online"></span>
+                    <h2 id="scanned-domain-name">example.com</h2>
+                    <span class="scan-timestamp" id="scan-timestamp">Last checked: Just now</span>
+                </div>
+                <button id="rescan-btn" class="btn-ghost">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M23 4v6h-6M1 20v-6h6" />
+                        <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+                    </svg>
+                    Re-analyze
+                </button>
+            </div>
+
+            <!-- SECTION 1: TOP SUMMARY - 4 RESTRAINED FIXED CARDS -->
+            <section class="top-summary-grid">
+
+                <!-- CARD 1: WEBSITE -->
+                <div class="summary-card" id="card-website">
+                    <div class="card-top">
+                        <div class="card-label">
+                            <svg class="card-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10" />
+                                <path
+                                    d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
+                            </svg>
+                            Website
+                        </div>
+                        <span class="status-indicator" id="sum-web-dot">
+                            <span class="status-dot dot-success"></span> Online
+                        </span>
+                    </div>
+                    <div class="card-center">
+                        <div class="metric-primary" id="sum-web-code">HTTP 200</div>
+                        <div class="metric-secondary" id="sum-web-time">243 ms response</div>
+                    </div>
+                    <button class="open-detail-btn" data-tab="website">Details &rarr;</button>
+                </div>
+
+                <!-- CARD 2: SSL CERTIFICATE -->
+                <div class="summary-card" id="card-ssl">
+                    <div class="card-top">
+                        <div class="card-label">
+                            <svg class="card-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                <path d="M7 11V7a5 5 0 0110 0v4" />
+                            </svg>
+                            SSL Certificate
+                        </div>
+                        <span class="status-indicator" id="sum-ssl-dot">
+                            <span class="status-dot dot-success"></span> Valid
+                        </span>
+                    </div>
+                    <div class="card-center">
+                        <div class="metric-primary" id="sum-ssl-status-text">Certificate Valid</div>
+                        <div class="metric-secondary" id="sum-ssl-days">Expires in 72 days</div>
+                    </div>
+                    <button class="open-detail-btn" data-tab="ssl">Details &rarr;</button>
+                </div>
+
+                <!-- CARD 3: DNS -->
+                <div class="summary-card" id="card-dns">
+                    <div class="card-top">
+                        <div class="card-label">
+                            <svg class="card-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <rect x="2" y="2" width="20" height="8" rx="2" />
+                                <rect x="2" y="14" width="20" height="8" rx="2" />
+                                <line x1="6" y1="6" x2="6.01" y2="6" />
+                                <line x1="6" y1="18" x2="6.01" y2="18" />
+                            </svg>
+                            DNS
+                        </div>
+                        <span class="status-indicator" id="sum-dns-dot">
+                            <span class="status-dot dot-success"></span> Working
+                        </span>
+                    </div>
+                    <div class="card-center">
+                        <div class="metric-primary" id="sum-dns-ip">104.16.133.229</div>
+                        <div class="metric-secondary" id="sum-dns-count">A Records resolved</div>
+                    </div>
+                    <button class="open-detail-btn" data-tab="dns">Details &rarr;</button>
+                </div>
+
+                <!-- CARD 4: DOMAIN STATUS -->
+                <div class="summary-card" id="card-domain">
+                    <div class="card-top">
+                        <div class="card-label">
+                            <svg class="card-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                            </svg>
+                            Domain Status
+                        </div>
+                        <span class="status-indicator" id="sum-domain-dot">
+                            <span class="status-dot dot-success"></span> Active
+                        </span>
+                    </div>
+                    <div class="card-center">
+                        <div class="metric-primary" id="sum-domain-status-text">Active</div>
+                        <div class="metric-secondary" id="sum-domain-exp">Nameservers active</div>
+                    </div>
+                    <button class="open-detail-btn" data-tab="domain">Details &rarr;</button>
+                </div>
+
+            </section>
+
+            <!-- SECTION 2: SINGLE SHARED TABBED DETAIL PANEL -->
+            <section id="shared-detail-panel" class="shared-detail-panel hidden">
+                <div class="detail-panel-bar">
+                    <div class="detail-tabs" id="detail-tabs">
+                        <button class="detail-tab-btn active" data-tab="website">Website</button>
+                        <button class="detail-tab-btn" data-tab="ssl">SSL Certificate</button>
+                        <button class="detail-tab-btn" data-tab="dns">DNS Records</button>
+                        <button class="detail-tab-btn" data-tab="domain">Domain Overview</button>
+                    </div>
+                    <button id="close-detail-panel" class="close-panel-btn" title="Close details">Close ✕</button>
+                </div>
+
+                <div class="detail-panel-body">
+                    <!-- Website Tab Content -->
+                    <div id="tab-content-website" class="tab-pane active">
+                        <div class="detail-grid">
+                            <div class="detail-cell"><span class="cell-label">Final Target URL</span><span
+                                    class="cell-val" id="det-web-url">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">HTTP Status</span><span class="cell-val"
+                                    id="det-web-status">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Response Latency</span><span
+                                    class="cell-val" id="det-web-time">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">HTTPS Connection</span><span
+                                    class="cell-val" id="det-web-https">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Redirect Count</span><span
+                                    class="cell-val" id="det-web-redirects">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Web Server</span><span class="cell-val"
+                                    id="det-web-server">--</span></div>
+                        </div>
+                    </div>
+
+                    <!-- SSL Tab Content -->
+                    <div id="tab-content-ssl" class="tab-pane hidden">
+                        <div class="detail-grid">
+                            <div class="detail-cell"><span class="cell-label">Issuer Authority</span><span
+                                    class="cell-val" id="det-ssl-issuer">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Valid From</span><span class="cell-val"
+                                    id="det-ssl-from">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Expiration Date</span><span
+                                    class="cell-val" id="det-ssl-to">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Days Remaining</span><span
+                                    class="cell-val" id="det-ssl-days">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Hostname Match</span><span
+                                    class="cell-val" id="det-ssl-match">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">TLS Protocol</span><span class="cell-val"
+                                    id="det-ssl-proto">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Certificate Chain</span><span
+                                    class="cell-val" id="det-ssl-chain">Valid</span></div>
+                        </div>
+                    </div>
+
+                    <!-- DNS Tab Content -->
+                    <div id="tab-content-dns" class="tab-pane hidden">
+                        <div class="detail-grid">
+                            <div class="detail-cell"><span class="cell-label">A Records (IPv4)</span><span
+                                    class="cell-val" id="det-dns-a">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">AAAA Records (IPv6)</span><span
+                                    class="cell-val" id="det-dns-aaaa">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">CNAME Records</span><span class="cell-val"
+                                    id="det-dns-cname">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">MX Records (Mail)</span><span
+                                    class="cell-val" id="det-dns-mx">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Nameservers (NS)</span><span
+                                    class="cell-val" id="det-dns-ns">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">TXT Records</span><span class="cell-val"
+                                    id="det-dns-txt">--</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Domain Tab Content -->
+                    <div id="tab-content-domain" class="tab-pane hidden">
+                        <div class="detail-grid">
+                            <div class="detail-cell"><span class="cell-label">Domain Status</span><span class="cell-val"
+                                    id="det-dom-status">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Resolved IPv4</span><span class="cell-val"
+                                    id="det-dom-ip">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">CDN / Proxy Host</span><span
+                                    class="cell-val" id="det-dom-cdn">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Active Nameservers</span><span
+                                    class="cell-val" id="det-dom-ns">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">SSL Expiration</span><span
+                                    class="cell-val" id="det-dom-exp">--</span></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECTION 3: PROMINENT RESTRAINED DNS PROPAGATION SECTION -->
+            <section class="propagation-section">
+                <div class="prop-header">
+                    <div class="prop-title-block">
+                        <h2 class="section-title">Global DNS Propagation</h2>
+                        <span class="section-subtitle">Real-time resolution check across global resolver nodes</span>
+                    </div>
+
+                    <!-- Record Type Selector Tabs -->
+                    <div class="record-tabs" id="record-selector-tabs">
+                        <button class="record-tab active" data-type="A">A</button>
+                        <button class="record-tab" data-type="AAAA">AAAA</button>
+                        <button class="record-tab" data-type="CNAME">CNAME</button>
+                        <button class="record-tab" data-type="MX">MX</button>
+                        <button class="record-tab" data-type="NS">NS</button>
+                        <button class="record-tab" data-type="TXT">TXT</button>
+                    </div>
+                </div>
+
+                <!-- Propagation Metric Summary -->
+                <div class="prop-meta-bar">
+                    <div class="meta-item">
+                        <span class="meta-label">Primary Resolved Value</span>
+                        <code class="meta-code" id="current-dns-value">Checking...</code>
+                    </div>
+
+                    <div class="meta-item">
+                        <span class="meta-label">Propagation Ratio</span>
+                        <span class="meta-val" id="prop-match-count">-- / -- matching</span>
+                    </div>
+
+                    <div class="prop-progress-bar">
+                        <div class="prop-progress-fill" id="prop-progress-fill" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <!-- Global Resolver Table -->
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Location</th>
+                                <th>Resolver Node</th>
+                                <th>Resolved Value</th>
+                                <th class="text-right">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="propagation-table-body">
+                            <tr>
+                                <td colspan="4" class="text-center">Initializing global queries...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- SECTION 4: SECURITY & INFRASTRUCTURE PANELS -->
+            <section class="bottom-grid">
+                <div class="panel">
+                    <h3 class="panel-title">Security Posture</h3>
+                    <div class="checklist" id="security-checklist">
+                        <!-- Dynamic Security Checklist -->
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <h3 class="panel-title">Infrastructure Breakdown</h3>
+                    <div class="info-list" id="hosting-info-list">
+                        <!-- Dynamic Hosting List -->
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>

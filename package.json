@@ -1,0 +1,9 @@
+{
+  "name": "sitescope-root",
+  "version": "1.0.0",
+  "description": "SiteScope - Website & Domain Intelligence Tool",
+  "scripts": {
+    "start": "bash ./start.sh",
+    "stop": "bash ./stop.sh"
+  }
+}
