@@ -424,6 +424,10 @@ button {
     gap: 0.6rem;
 }
 
+.full-width-cell {
+    grid-column: 1 / -1;
+}
+
 .detail-cell {
     background: var(--bg-input);
     border: 1px solid var(--border-muted);

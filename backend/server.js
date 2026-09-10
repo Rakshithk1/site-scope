@@ -13,389 +13,466 @@ app.use(helmet());
 app.use(cors());
 app.use(express.json());
 
-// Comprehensive list of global public DNS resolvers with geographical locations and IP metadata
+// Helper to extract name from RDAP entity
+function getEntityName(entity) {
+    if (!entity) return null;
+    if (entity.vcardArray && Array.isArray(entity.vcardArray[1])) {
+        const orgEntry = entity.vcardArray[1].find(v => v[0] === 'org');
+        if (orgEntry && orgEntry[3]) return orgEntry[3];
+        const fnEntry = entity.vcardArray[1].find(v => v[0] === 'fn');
+        if (fnEntry && fnEntry[3]) return fnEntry[3];
+    }
+    if (entity.publicIds && Array.isArray(entity.publicIds) && entity.publicIds[0]?.identifier) {
+        return entity.publicIds[0].identifier;
+    }
+    if (entity.handle) return entity.handle;
+    return null;
+}
+
+// Find registrar entity specifically by inspecting entity.roles
+function findRegistrar(entities) {
+    if (!Array.isArray(entities)) return null;
+    const regEntity = entities.find(e => Array.isArray(e.roles) && e.roles.map(r => String(r).toLowerCase()).includes('registrar'));
+    if (regEntity) {
+        return getEntityName(regEntity);
+    }
+    for (const parent of entities) {
+        if (Array.isArray(parent.entities)) {
+            const childReg = parent.entities.find(e => Array.isArray(e.roles) && e.roles.map(r => String(r).toLowerCase()).includes('registrar'));
+            if (childReg) return getEntityName(childReg);
+        }
+    }
+    return null;
+}
+
+// Helper: fetch RDAP data
+async function fetchRdap(domain) {
+    try {
+        const resp = await axios.get(`https://rdap.org/domain/${domain}`, { timeout: 8000 });
+        const data = resp.data;
+        const strData = JSON.stringify(data).toLowerCase();
+        let privacyNotice = null;
+        if (strData.includes('redacted') || strData.includes('privacy') || strData.includes('withheld') || strData.includes('gdpr')) {
+            privacyNotice = 'Registrant information is partially redacted for privacy.';
+        } else if (data.entities && data.entities.length > 0) {
+            privacyNotice = 'Registrant information is not publicly available in the returned RDAP data.';
+        } else {
+            privacyNotice = 'Standard RDAP registration data returned.';
+        }
+
+        const registrarName = findRegistrar(data.entities);
+
+        const events = Array.isArray(data.events) ? data.events : [];
+        const creationEvent = events.find(e => e.eventAction === 'registration');
+        const updatedEvent = events.find(e => e.eventAction === 'last changed' || e.eventAction === 'last update');
+        const expiryEvent = events.find(e => e.eventAction === 'expiration');
+
+        const rdapInfo = {
+            domain: data.ldhName || domain,
+            registrar: registrarName || null,
+            creationDate: creationEvent?.eventDate || null,
+            updatedDate: updatedEvent?.eventDate || null,
+            expiryDate: expiryEvent?.eventDate || null,
+            status: data.status ? (Array.isArray(data.status) ? data.status.join(', ') : data.status) : null,
+            nameservers: data.nameservers ? data.nameservers.map(ns => ns.ldhName || ns.handle).filter(Boolean) : [],
+            events: events,
+            entities: data.entities || [],
+            privacyNotice
+        };
+        return rdapInfo;
+    } catch (e) {
+        return null;
+    }
+}
+
+// Helper: parse SPF record
+function extractSpf(txtRecords) {
+    if (!txtRecords) return null;
+    for (const rec of txtRecords) {
+        if (rec.toLowerCase().startsWith('v=spf1')) return rec;
+    }
+    return null;
+}
+
+// Helper: fetch DMARC record
+async function fetchDmarc(domain) {
+    try {
+        const txts = await dns.resolveTxt(`_dmarc.${domain}`);
+        return txts.map(t => Array.isArray(t) ? t.join('') : t).join('');
+    } catch (_) {
+        return null;
+    }
+}
+
+// Helper: detect common DKIM selectors
+async function detectDkimSelectors(domain) {
+    const common = ['default', 'mail', 'selector1', 'selector2', 'google', 'k1'];
+    const found = [];
+    for (const sel of common) {
+        try {
+            await dns.resolveTxt(`${sel}._domainkey.${domain}`);
+            found.push(sel);
+        } catch (_) { }
+    }
+    return found;
+}
+
+// Unique public DoH resolvers — no fake geographic duplicates
 const DNS_RESOLVERS = [
-    { provider: 'Google Public DNS', country: 'US', city: 'Mountain View, US', ip: '8.8.8.8', url: 'https://dns.google/resolve' },
-    { provider: 'Cloudflare DNS', country: 'US', city: 'Ashburn, US', ip: '1.1.1.1', url: 'https://1.1.1.1/dns-query' },
-    { provider: 'Quad9 Security', country: 'CH', city: 'Zurich, CH', ip: '9.9.9.9', url: 'https://dns.quad9.net:5053/dns-query' },
-    { provider: 'AdGuard DNS', country: 'CY', city: 'Limassol, CY', ip: '94.140.14.14', url: 'https://dns.adguard-dns.com/resolve' },
-    { provider: 'Control D', country: 'CA', city: 'Toronto, CA', ip: '76.76.2.0', url: 'https://freedns.controld.com/p0' },
-    { provider: 'OpenDNS / Cisco', country: 'US', city: 'San Francisco, US', ip: '208.67.222.222', url: 'https://doh.opendns.com/dns-query' },
-    { provider: 'NextDNS', country: 'US', city: 'New York, US', ip: '45.90.28.0', url: 'https://dns.nextdns.io/dns-query' },
-    { provider: 'Cloudflare Asia', country: 'SG', city: 'Singapore, SG', ip: '1.0.0.1', url: 'https://1.0.0.1/dns-query' },
-    { provider: 'Google India Node', country: 'IN', city: 'Mumbai, IN', ip: '8.8.4.4', url: 'https://dns.google/resolve' },
-    { provider: 'Cloudflare JP Node', country: 'JP', city: 'Tokyo, JP', ip: '1.1.1.1', url: 'https://1.1.1.1/dns-query' },
-    { provider: 'Quad9 EU Central', country: 'DE', city: 'Frankfurt, DE', ip: '9.9.9.9', url: 'https://dns.quad9.net:5053/dns-query' },
-    { provider: 'OpenDNS UK Node', country: 'UK', city: 'London, UK', ip: '208.67.220.220', url: 'https://doh.opendns.com/dns-query' },
-    { provider: 'Cloudflare AU Node', country: 'AU', city: 'Sydney, AU', ip: '1.1.1.1', url: 'https://1.1.1.1/dns-query' },
-    { provider: 'Google South America', country: 'BR', city: 'São Paulo, BR', ip: '8.8.8.8', url: 'https://dns.google/resolve' },
-    { provider: 'Cloudflare EU West', country: 'FR', city: 'Paris, FR', ip: '1.0.0.1', url: 'https://1.0.0.1/dns-query' }
+    { name: 'Google Public DNS', provider: 'Google', ip: '8.8.8.8', url: 'https://dns.google/resolve' },
+    { name: 'Google Public DNS 2', provider: 'Google', ip: '8.8.4.4', url: 'https://dns.google/resolve' },
+    { name: 'Cloudflare DNS', provider: 'Cloudflare', ip: '1.1.1.1', url: 'https://1.1.1.1/dns-query' },
+    { name: 'Cloudflare DNS 2', provider: 'Cloudflare', ip: '1.0.0.1', url: 'https://1.0.0.1/dns-query' },
+    { name: 'Quad9 Security', provider: 'Quad9', ip: '9.9.9.9', url: 'https://dns.quad9.net:5053/dns-query' },
+    { name: 'OpenDNS / Cisco', provider: 'Cisco', ip: '208.67.222.222', url: 'https://doh.opendns.com/dns-query' },
+    { name: 'OpenDNS 2 / Cisco', provider: 'Cisco', ip: '208.67.220.220', url: 'https://doh.opendns.com/dns-query' },
+    { name: 'AdGuard DNS', provider: 'AdGuard', ip: '94.140.14.14', url: 'https://dns.adguard-dns.com/resolve' },
+    { name: 'Control D', provider: 'Control D', ip: '76.76.2.0', url: 'https://freedns.controld.com/p0' },
+    { name: 'NextDNS', provider: 'NextDNS', ip: '45.90.28.0', url: 'https://dns.nextdns.io/dns-query' },
 ];
 
-const RECORD_TYPES = {
-    'A': 1,
-    'AAAA': 28,
-    'CNAME': 5,
-    'MX': 15,
-    'NS': 2,
-    'TXT': 16
-};
-
-// Main check endpoint
+// ─── /api/check ────────────────────────────────────────────────────────────────
 app.post('/api/check', async (req, res) => {
     let { domain } = req.body;
+    if (!domain) return res.status(400).json({ error: 'Domain or URL is required' });
 
-    if (!domain) {
-        return res.status(400).json({ error: 'Domain or URL is required' });
-    }
-
-    // Normalize domain
     domain = domain.trim().toLowerCase();
     if (domain.startsWith('http://') || domain.startsWith('https://')) {
-        try {
-            const parsed = new URL(domain);
-            domain = parsed.hostname;
-        } catch (e) {
-            return res.status(400).json({ error: 'Invalid URL/Domain' });
-        }
+        try { domain = new URL(domain).hostname; }
+        catch (e) { return res.status(400).json({ error: 'Invalid URL/Domain' }); }
     }
     domain = domain.split('/')[0].split(':')[0];
 
     const results = {
         domain,
         timestamp: new Date().toISOString(),
-        website: {},
-        ssl: {},
-        dns: {},
-        domainStatus: {},
-        security: {},
-        network: {}
+        website: {}, ssl: {}, dns: {}, domainStatus: {}, security: {}, network: {}
     };
 
     try {
         // 1. DNS lookups
-        const [aRecords, aaaaRecords, mxRecords, nsRecords, cnameRecords, txtRecords] = await Promise.allSettled([
-            dns.resolve4(domain),
-            dns.resolve6(domain),
-            dns.resolveMx(domain),
-            dns.resolveNs(domain),
-            dns.resolveCname(domain),
-            dns.resolveTxt(domain)
+        const [aR, aaaaR, mxR, nsR, cnR, txtR] = await Promise.allSettled([
+            dns.resolve4(domain), dns.resolve6(domain), dns.resolveMx(domain),
+            dns.resolveNs(domain), dns.resolveCname(domain), dns.resolveTxt(domain)
         ]);
 
-        const flattenTxt = (txt) => {
-            if (!txt) return [];
-            return txt.map(arr => Array.isArray(arr) ? arr.join('') : arr);
-        };
+        const flatTxt = (txt) => txt ? txt.map(a => Array.isArray(a) ? a.join('') : a) : [];
 
-        results.dns.A = aRecords.status === 'fulfilled' ? aRecords.value : [];
-        results.dns.AAAA = aaaaRecords.status === 'fulfilled' ? aaaaRecords.value : [];
-        results.dns.MX = mxRecords.status === 'fulfilled' ? mxRecords.value : [];
-        results.dns.NS = nsRecords.status === 'fulfilled' ? nsRecords.value : [];
-        results.dns.CNAME = cnameRecords.status === 'fulfilled' ? cnameRecords.value : [];
-        results.dns.TXT = txtRecords.status === 'fulfilled' ? flattenTxt(txtRecords.value) : [];
+        results.dns.A = aR.status === 'fulfilled' ? aR.value : [];
+        results.dns.AAAA = aaaaR.status === 'fulfilled' ? aaaaR.value : [];
+        results.dns.MX = mxR.status === 'fulfilled' ? mxR.value : [];
+        results.dns.NS = nsR.status === 'fulfilled' ? nsR.value : [];
+        results.dns.CNAME = cnR.status === 'fulfilled' ? cnR.value : [];
+        results.dns.TXT = txtR.status === 'fulfilled' ? flatTxt(txtR.value) : [];
 
         results.network.resolvedIpv4 = results.dns.A;
         results.network.resolvedIpv6 = results.dns.AAAA;
         results.network.nameservers = results.dns.NS;
 
-        // 2. HTTP / HTTPS Check
-        const startTime = Date.now();
-        let targetUrl = `https://${domain}`;
-        let response;
-        let isHttps = true;
-        let redirectCount = 0;
-
+        // 2. HTTP/HTTPS check
+        let response, isHttps = true, redirectCount = 0;
+        const t0 = Date.now();
         try {
-            response = await axios.get(targetUrl, {
-                timeout: 6000,
-                maxRedirects: 5,
-                validateStatus: null,
-                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) SiteScope/2.0' }
+            response = await axios.get(`https://${domain}`, {
+                timeout: 6000, maxRedirects: 5, validateStatus: null,
+                headers: { 'User-Agent': 'SiteScope/2.0' }
             });
             redirectCount = response.request?._redirectable?._redirectCount || 0;
-        } catch (e) {
-            targetUrl = `http://${domain}`;
+        } catch {
             isHttps = false;
             try {
-                response = await axios.get(targetUrl, {
-                    timeout: 6000,
-                    maxRedirects: 5,
-                    validateStatus: null,
-                    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) SiteScope/2.0' }
+                response = await axios.get(`http://${domain}`, {
+                    timeout: 6000, maxRedirects: 5, validateStatus: null,
+                    headers: { 'User-Agent': 'SiteScope/2.0' }
                 });
                 redirectCount = response.request?._redirectable?._redirectCount || 0;
-            } catch (innerE) {
-                response = null;
-            }
+            } catch { response = null; }
         }
 
-        const endTime = Date.now();
-
         if (response) {
-            const headers = response.headers || {};
-            const serverHeader = headers['server'] || '';
+            const h = response.headers || {};
+            const serverHeader = h['server'] || '';
 
-            let cdn = 'Direct / Hosting';
-            if (serverHeader.toLowerCase().includes('cloudflare')) cdn = 'Cloudflare';
-            else if (serverHeader.toLowerCase().includes('akamai')) cdn = 'Akamai';
-            else if (serverHeader.toLowerCase().includes('cloudfront')) cdn = 'AWS CloudFront';
-            else if (serverHeader.toLowerCase().includes('nginx')) cdn = 'Nginx Proxy';
+            // CDN detection — do NOT set webServer to CDN name
+            let cdn = null;
+            let webServer = serverHeader || null;
+            if (serverHeader.toLowerCase().includes('cloudflare') || h['cf-ray']) {
+                cdn = 'Cloudflare'; webServer = null;
+            } else if (serverHeader.toLowerCase().includes('akamai')) {
+                cdn = 'Akamai'; webServer = null;
+            } else if (serverHeader.toLowerCase().includes('cloudfront') || h['x-amz-cf-id']) {
+                cdn = 'AWS CloudFront'; webServer = null;
+            } else if (serverHeader.toLowerCase().includes('fastly') || h['x-served-by']) {
+                cdn = 'Fastly'; webServer = null;
+            }
 
             results.website = {
-                reachable: true,
-                isHttps,
-                finalUrl: response.request?.res?.responseUrl || targetUrl,
+                reachable: true, isHttps,
+                finalUrl: response.request?.res?.responseUrl || `https://${domain}`,
                 statusCode: response.status,
-                responseTimeMs: endTime - startTime,
+                responseTimeMs: Date.now() - t0,
                 redirectCount,
-                redirectInfo: redirectCount > 0 ? `${redirectCount} redirects followed` : 'No redirects',
-                server: serverHeader || 'Not disclosed',
+                redirectInfo: redirectCount > 0 ? `${redirectCount} redirect(s)` : 'No redirects',
+                server: webServer,
                 cdn
             };
 
-            const hsts = !!headers['strict-transport-security'];
-            const csp = !!headers['content-security-policy'];
-            const xframe = !!headers['x-frame-options'];
-            const xcontent = !!headers['x-content-type-options'];
-
             results.security.headers = {
-                hsts,
-                csp,
-                xframe,
-                xcontent,
-                score: [hsts, csp, xframe, xcontent].filter(Boolean).length
+                hsts: !!h['strict-transport-security'],
+                csp: !!h['content-security-policy'],
+                xframe: !!h['x-frame-options'],
+                xcontent: !!h['x-content-type-options'],
+                score: [!!h['strict-transport-security'], !!h['content-security-policy'],
+                !!h['x-frame-options'], !!h['x-content-type-options']].filter(Boolean).length
             };
         } else {
-            results.website = {
-                reachable: false,
-                error: 'Could not connect to site via HTTP/HTTPS'
-            };
+            results.website = { reachable: false, error: 'Could not connect to site via HTTP/HTTPS' };
         }
 
-        // 3. SSL Check
-        const sslPromise = new Promise((resolve) => {
-            const socket = tls.connect({
-                host: domain,
-                port: 443,
-                servername: domain,
-                rejectUnauthorized: false
-            }, () => {
+        // 3. SSL check
+        const sslInfo = await new Promise((resolve) => {
+            const socket = tls.connect({ host: domain, port: 443, servername: domain, rejectUnauthorized: false }, () => {
                 const cert = socket.getPeerCertificate(true);
-                if (!cert || Object.keys(cert).length === 0) {
-                    socket.end();
-                    return resolve(null);
-                }
-
-                const validFrom = new Date(cert.valid_from);
+                if (!cert || !Object.keys(cert).length) { socket.end(); return resolve(null); }
                 const validTo = new Date(cert.valid_to);
-                const daysRemaining = Math.floor((validTo - new Date()) / (1000 * 60 * 60 * 24));
-
-                const issuerName = cert.issuer ? (cert.issuer.O || cert.issuer.CN || 'Unknown') : 'Unknown';
-                const subjectName = cert.subject ? (cert.subject.CN || 'Unknown') : 'Unknown';
-
+                const daysRemaining = Math.floor((validTo - new Date()) / 86400000);
                 const hostnameMatch = cert.subjectaltname
-                    ? cert.subjectaltname.includes(domain) || cert.subjectaltname.includes(`*.${domain.split('.').slice(-2).join('.')}`)
-                    : subjectName.includes(domain);
-
-                const sslRes = {
-                    valid: socket.authorized !== false || daysRemaining > 0,
-                    issuer: issuerName,
-                    subject: subjectName,
+                    ? (cert.subjectaltname.includes(domain) || cert.subjectaltname.includes(`*.${domain.split('.').slice(-2).join('.')}`))
+                    : (cert.subject?.CN || '').includes(domain);
+                resolve({
+                    valid: daysRemaining > 0,
+                    issuer: cert.issuer?.O || cert.issuer?.CN || 'Unknown',
+                    subject: cert.subject?.CN || 'Unknown',
                     validFrom: cert.valid_from,
                     validTo: cert.valid_to,
                     daysRemaining,
-                    hostnameMatch: hostnameMatch ? true : false,
+                    hostnameMatch: !!hostnameMatch,
                     protocol: socket.getProtocol() || 'TLS 1.3',
-                    certChain: 'Valid (Chain verified)',
-                    fingerprint: cert.fingerprint
-                };
+                    certChain: 'Valid'
+                });
                 socket.end();
-                resolve(sslRes);
             });
-
             socket.on('error', () => resolve(null));
-            socket.setTimeout(5000, () => {
-                socket.end();
-                resolve(null);
-            });
+            socket.setTimeout(5000, () => { socket.end(); resolve(null); });
         });
+        if (sslInfo) results.ssl = sslInfo;
 
-        const sslInfo = await sslPromise;
-        if (sslInfo) {
-            results.ssl = sslInfo;
-        }
+        // 4. RDAP info
+        const rdapData = await fetchRdap(domain);
+        results.rdap = rdapData || { error: 'RDAP information not available' };
 
-        // 4. Domain status
+        // 4b. Domain status — expiry from RDAP, NOT SSL
+        const rdapExpiry = rdapData?.expiryDate ? new Date(rdapData.expiryDate) : null;
         results.domainStatus = {
             active: results.dns.A.length > 0 || results.dns.NS.length > 0,
-            statusText: (results.dns.NS.length > 0) ? 'Active' : 'Warning / Inactive',
+            statusText: results.dns.NS.length > 0 ? 'Active' : 'Inactive',
             nameservers: results.dns.NS,
-            expiryDate: sslInfo ? new Date(sslInfo.validTo).toLocaleDateString() : 'N/A',
-            registrar: results.website?.cdn || 'Standard Host',
+            expiryDate: rdapExpiry
+                ? rdapExpiry.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                : null,
+            daysUntilExpiry: rdapExpiry
+                ? Math.ceil((rdapExpiry - new Date()) / 86400000)
+                : null,
+            registrar: rdapData?.registrar || null,
             resolvedIps: results.dns.A
         };
 
-        // 5. Email Security
-        const txts = results.dns.TXT || [];
-        const hasSpf = txts.some(t => t.toLowerCase().includes('v=spf1'));
-        const hasDmarc = txts.some(t => t.toLowerCase().includes('v=dmarc1'));
+        // 5. Email security
+        const spfRecord = extractSpf(results.dns.TXT);
+        const dmarcRecord = await fetchDmarc(domain);
+        const dmarcPolicy = dmarcRecord ? (dmarcRecord.match(/p=([a-z]+)/i) || [])[1] : null;
+        const dkimSelectors = await detectDkimSelectors(domain);
 
-        results.security.email = {
-            hasMx: (results.dns.MX || []).length > 0,
-            hasSpf,
-            hasDmarc,
-            status: (hasSpf && hasDmarc) ? 'good' : (hasSpf || (results.dns.MX || []).length > 0) ? 'attention' : 'missing'
+        const emailSec = {
+            mx: results.dns.MX, hasMx: results.dns.MX.length > 0,
+            spfRecord, hasSpf: !!spfRecord,
+            dmarcRecord, hasDmarc: !!dmarcRecord,
+            dmarcPolicy, dkimSelectors,
         };
+        emailSec.status = (!emailSec.hasSpf && !emailSec.hasDmarc) ? 'missing'
+            : (!emailSec.hasSpf || !emailSec.hasDmarc) ? 'attention' : 'good';
+        results.security.email = emailSec;
 
         res.json(results);
-
     } catch (e) {
         console.error(e);
         res.status(500).json({ error: 'Internal server error while analyzing domain' });
     }
 });
 
-// Endpoint for DNS Propagation across global resolvers
+// ─── /api/dns-propagation ──────────────────────────────────────────────────────
 app.post('/api/dns-propagation', async (req, res) => {
     let { domain, recordType = 'A' } = req.body;
-
-    if (!domain) {
-        return res.status(400).json({ error: 'Domain is required' });
-    }
+    if (!domain) return res.status(400).json({ error: 'Domain is required' });
 
     domain = domain.trim().toLowerCase();
-    const cleanRecordType = recordType.toUpperCase();
+    const cleanType = recordType.toUpperCase();
 
-    const propagationResults = await Promise.all(
-        DNS_RESOLVERS.map(async (resolver) => {
-            const startTime = Date.now();
-            try {
-                const response = await axios.get(resolver.url, {
-                    params: {
-                        name: domain,
-                        type: cleanRecordType
-                    },
-                    headers: { 'Accept': 'application/dns-json' },
-                    timeout: 4000
-                });
+    const results = await Promise.all(DNS_RESOLVERS.map(async (resolver) => {
+        const t0 = Date.now();
+        try {
+            const resp = await axios.get(resolver.url, {
+                params: { name: domain, type: cleanType },
+                headers: { 'Accept': 'application/dns-json' },
+                timeout: 5000
+            });
+            const answers = (resp.data?.Answer || []).map(a => a.data).filter(Boolean);
+            return {
+                name: resolver.name,
+                provider: resolver.provider,
+                ip: resolver.ip,
+                status: answers.length > 0 ? 'success' : 'empty',
+                values: answers,
+                responseTimeMs: Date.now() - t0,
+                queryStatus: answers.length > 0 ? 'Success' : 'No Record Returned'
+            };
+        } catch {
+            return {
+                name: resolver.name,
+                provider: resolver.provider,
+                ip: resolver.ip,
+                status: 'failed',
+                values: [],
+                responseTimeMs: 0,
+                queryStatus: 'Unavailable'
+            };
+        }
+    }));
 
-                const endTime = Date.now();
-                const data = response.data;
-                let answers = [];
-
-                if (data && data.Answer) {
-                    answers = data.Answer.map(ans => {
-                        if (cleanRecordType === 'MX' && ans.data) {
-                            return ans.data;
-                        }
-                        return ans.data;
-                    }).filter(Boolean);
-                }
-
-                return {
-                    provider: resolver.provider,
-                    country: resolver.country,
-                    city: resolver.city,
-                    ip: resolver.ip,
-                    status: answers.length > 0 ? 'success' : 'empty',
-                    values: answers,
-                    responseTimeMs: endTime - startTime,
-                    queryStatus: 'Success'
-                };
-            } catch (err) {
-                const startTime = Date.now();
-                try {
-                    let fallbackValues = [];
-                    if (cleanRecordType === 'A') {
-                        fallbackValues = await dns.resolve4(domain);
-                    } else if (cleanRecordType === 'AAAA') {
-                        fallbackValues = await dns.resolve6(domain);
-                    } else if (cleanRecordType === 'MX') {
-                        const mxs = await dns.resolveMx(domain);
-                        fallbackValues = mxs.map(m => `${m.priority} ${m.exchange}`);
-                    } else if (cleanRecordType === 'NS') {
-                        fallbackValues = await dns.resolveNs(domain);
-                    } else if (cleanRecordType === 'CNAME') {
-                        fallbackValues = await dns.resolveCname(domain);
-                    } else if (cleanRecordType === 'TXT') {
-                        const txts = await dns.resolveTxt(domain);
-                        fallbackValues = txts.map(t => Array.isArray(t) ? t.join('') : t);
-                    }
-
-                    const endTime = Date.now();
-                    return {
-                        provider: resolver.provider,
-                        country: resolver.country,
-                        city: resolver.city,
-                        ip: resolver.ip,
-                        status: fallbackValues.length > 0 ? 'success' : 'empty',
-                        values: fallbackValues,
-                        responseTimeMs: endTime - startTime,
-                        queryStatus: 'Local DNS Fallback'
-                    };
-                } catch (fallbackErr) {
-                    return {
-                        provider: resolver.provider,
-                        country: resolver.country,
-                        city: resolver.city,
-                        ip: resolver.ip,
-                        status: 'failed',
-                        values: [],
-                        responseTimeMs: 0,
-                        queryStatus: 'Unreachable / Timeout'
-                    };
-                }
-            }
-        })
-    );
-
-    // Calculate primary / expected returned value
-    const allValues = propagationResults.filter(r => r.status === 'success').flatMap(r => r.values);
-    const valueCounts = {};
-    allValues.forEach(v => {
-        valueCounts[v] = (valueCounts[v] || 0) + 1;
+    // Find majority set among successful non-empty queries
+    const successfulWithRecords = results.filter(r => r.status === 'success' && r.values.length > 0);
+    const setCounts = {};
+    successfulWithRecords.forEach(r => {
+        const key = [...r.values].sort().join(' | ');
+        setCounts[key] = (setCounts[key] || 0) + 1;
     });
 
-    let primaryValue = '';
-    let maxCount = 0;
-    Object.entries(valueCounts).forEach(([val, count]) => {
-        if (count > maxCount) {
-            maxCount = count;
-            primaryValue = val;
+    let canonicalStr = '', maxCount = 0;
+    Object.entries(setCounts).forEach(([k, c]) => { if (c > maxCount) { maxCount = c; canonicalStr = k; } });
+
+    let primaryValues = canonicalStr ? canonicalStr.split(' | ') : [];
+    let baselineSource = 'public_majority';
+
+    // Fallback: If no resolver returned records, double check standard DNS resolve
+    if (primaryValues.length === 0) {
+        baselineSource = 'local_fallback';
+        try {
+            if (cleanType === 'A') {
+                primaryValues = await dns.resolve4(domain);
+            } else if (cleanType === 'AAAA') {
+                primaryValues = await dns.resolve6(domain);
+            } else if (cleanType === 'MX') {
+                const mxRes = await dns.resolveMx(domain);
+                primaryValues = mxRes.map(m => `${m.priority} ${m.exchange}`);
+            } else if (cleanType === 'NS') {
+                primaryValues = await dns.resolveNs(domain);
+            } else if (cleanType === 'CNAME') {
+                primaryValues = await dns.resolveCname(domain);
+            } else if (cleanType === 'TXT') {
+                const txtRes = await dns.resolveTxt(domain);
+                primaryValues = txtRes.map(t => Array.isArray(t) ? t.join('') : t);
+            }
+        } catch (_) { }
+    }
+
+    const expectedSet = new Set(primaryValues);
+
+    let matchingCount = 0;
+    let partialCount = 0;
+    let differentCount = 0;
+    let noRecordCount = 0;
+    let unavailableCount = 0;
+    let respondingCount = 0;
+
+    const classifiedResolvers = results.map(r => {
+        if (r.status === 'failed') {
+            unavailableCount++;
+            return { ...r, computedStatus: 'Unavailable', statusLabel: 'Unavailable' };
+        }
+
+        respondingCount++;
+        if (r.status === 'empty' || r.values.length === 0) {
+            if (primaryValues.length === 0) {
+                matchingCount++;
+                return { ...r, computedStatus: 'Match', statusLabel: 'Match' };
+            } else {
+                noRecordCount++;
+                return { ...r, computedStatus: 'No Record', statusLabel: 'No Record' };
+            }
+        }
+
+        if (primaryValues.length === 0) {
+            differentCount++;
+            return { ...r, computedStatus: 'Different', statusLabel: 'Different' };
+        }
+
+        const resSet = new Set(r.values);
+        let isMatch = resSet.size === expectedSet.size;
+        if (isMatch) {
+            for (const v of expectedSet) {
+                if (!resSet.has(v)) { isMatch = false; break; }
+            }
+        }
+
+        if (isMatch) {
+            matchingCount++;
+            return { ...r, computedStatus: 'Match', statusLabel: 'Match' };
+        }
+
+        // Check if partial match or completely different
+        let overlap = false;
+        for (const v of resSet) {
+            if (expectedSet.has(v)) { overlap = true; break; }
+        }
+
+        if (overlap) {
+            partialCount++;
+            return { ...r, computedStatus: 'Partial', statusLabel: 'Partial / Different' };
+        } else {
+            differentCount++;
+            return { ...r, computedStatus: 'Different', statusLabel: 'Different' };
         }
     });
 
-    const matchingCount = propagationResults.filter(r =>
-        r.status === 'success' && r.values.includes(primaryValue)
-    ).length;
+    const percentage = respondingCount > 0 ? Math.round((matchingCount / respondingCount) * 100) : 0;
 
-    const percentage = propagationResults.length > 0 ? Math.round((matchingCount / propagationResults.length) * 100) : 0;
+    let summaryText = `${matchingCount} of ${respondingCount} responding resolvers match`;
+    if (respondingCount === 0) summaryText = `0 of ${results.length} resolvers reached`;
 
     let explanationText = '';
-    if (primaryValue && matchingCount === propagationResults.length) {
-        explanationText = 'DNS is updated across all tested resolvers.';
-    } else if (primaryValue && percentage >= 80) {
-        explanationText = 'DNS is updated in most tested locations.';
-    } else if (primaryValue) {
-        explanationText = 'Some resolvers are returning a different DNS value or are still updating.';
+    if (primaryValues.length === 0) {
+        explanationText = `No ${cleanType} records found for ${domain}.`;
+    } else if (respondingCount > 0) {
+        explanationText = `${matchingCount} of ${respondingCount} responding resolvers are returning the current DNS value.`;
+        const notes = [];
+        if (unavailableCount > 0) notes.push(`${unavailableCount} unavailable`);
+        if (noRecordCount > 0) notes.push(`${noRecordCount} returned no record`);
+        if (differentCount + partialCount > 0) notes.push(`${differentCount + partialCount} returned different results`);
+        if (notes.length > 0) {
+            explanationText += `<br><span class="prop-secondary-note" style="font-size: 0.78rem; color: var(--text-secondary); display: block; margin-top: 0.2rem;">(${notes.join(', ')})</span>`;
+        }
     } else {
-        explanationText = `No ${cleanRecordType} records found for this domain.`;
+        explanationText = 'Could not query any public resolvers.';
     }
 
     res.json({
         domain,
-        recordType: cleanRecordType,
-        totalTested: propagationResults.length,
+        recordType: cleanType,
+        totalTested: results.length,
+        respondingCount,
         matchingCount,
+        partialCount,
+        differentCount,
+        noRecordCount,
+        unavailableCount,
         percentage,
-        primaryValue: primaryValue || 'No record found',
-        summaryText: `${matchingCount} of ${propagationResults.length} tested locations are returning the same value.`,
+        primaryValues,
+        primaryValue: primaryValues.join(', ') || 'No record found',
+        baselineSource,
+        summaryText,
         explanationText,
-        resolvers: propagationResults
+        resolvers: classifiedResolvers
     });
 });
 
-app.listen(port, () => {
-    console.log(`Backend running on port ${port}`);
-});
+app.listen(port, () => console.log(`Backend running on port ${port}`));

@@ -53,11 +53,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const detDnsNs = document.getElementById('det-dns-ns');
     const detDnsTxt = document.getElementById('det-dns-txt');
 
+    const detDomName = document.getElementById('det-dom-name');
+    const detDomRegistrar = document.getElementById('det-dom-registrar');
+    const detDomCreated = document.getElementById('det-dom-created');
+    const detDomUpdated = document.getElementById('det-dom-updated');
+    const detDomExpires = document.getElementById('det-dom-expires');
     const detDomStatus = document.getElementById('det-dom-status');
-    const detDomIp = document.getElementById('det-dom-ip');
-    const detDomCdn = document.getElementById('det-dom-cdn');
     const detDomNs = document.getElementById('det-dom-ns');
-    const detDomExp = document.getElementById('det-dom-exp');
+    const detDomPrivacy = document.getElementById('det-dom-privacy');
 
     // V2 DNS Propagation Checker Elements
     const recordTypeSelect = document.getElementById('record-type-select');
@@ -73,6 +76,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Security & Infrastructure Lists
     const securityChecklist = document.getElementById('security-checklist');
     const hostingInfoList = document.getElementById('hosting-info-list');
+    const viewEmailDnsBtn = document.getElementById('view-email-dns-btn');
 
     const API_BASE = 'http://localhost:5000/api';
     let currentDomain = '';
@@ -89,13 +93,19 @@ document.addEventListener('DOMContentLoaded', () => {
         if (currentDomain) runFullCheck(currentDomain);
     });
 
-    // Open Shared Detail Panel
-    document.querySelectorAll('.open-detail-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const targetTab = btn.dataset.tab;
-            openDetailTab(targetTab);
+    // Open Shared Detail Panel buttons
+    document.querySelectorAll('.open-detail-btn').forEach(btnItem => {
+        btnItem.addEventListener('click', () => {
+            const targetTab = btnItem.dataset.tab;
+            if (targetTab) openDetailTab(targetTab);
         });
     });
+
+    if (viewEmailDnsBtn) {
+        viewEmailDnsBtn.addEventListener('click', () => {
+            openDetailTab('dns');
+        });
+    }
 
     // Close Detail Panel
     closeDetailPanelBtn.addEventListener('click', () => {
@@ -117,9 +127,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function switchDetailTab(tabName) {
-        document.querySelectorAll('.detail-tab-btn').forEach(btn => {
-            if (btn.dataset.tab === tabName) btn.classList.add('active');
-            else btn.classList.remove('active');
+        document.querySelectorAll('.detail-tab-btn').forEach(btnItem => {
+            if (btnItem.dataset.tab === tabName) btnItem.classList.add('active');
+            else btnItem.classList.remove('active');
         });
 
         document.querySelectorAll('.tab-pane').forEach(pane => {
@@ -278,86 +288,117 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // 4. DOMAIN STATUS CARD & TAB
-        const nsCount = (data.dns?.NS || []).length;
+        const daysExp = data.domainStatus?.daysUntilExpiry;
         if (data.domainStatus && data.domainStatus.active) {
             sumDomainDot.innerHTML = '<span class="status-dot dot-success"></span> Active';
             sumDomainStatusText.textContent = 'Active';
-            sumDomainExp.textContent = `${nsCount} Nameservers resolved`;
+            sumDomainExp.textContent = daysExp !== null && daysExp !== undefined
+                ? `Expires in ${daysExp} days`
+                : (data.domainStatus.expiryDate ? `Expires ${data.domainStatus.expiryDate}` : 'Nameservers active');
 
-            detDomStatus.textContent = 'Active / Healthy';
-            detDomIp.textContent = primaryIp;
-            detDomCdn.textContent = data.website?.cdn || 'Direct';
-            detDomNs.textContent = (data.dns?.NS || []).join(', ') || 'None';
-            detDomExp.textContent = data.domainStatus.expiryDate || 'N/A';
+            if (detDomName) detDomName.textContent = data.domain;
+            if (detDomRegistrar) detDomRegistrar.textContent = data.rdap?.registrar || data.domainStatus?.registrar || 'N/A';
+            if (detDomCreated) detDomCreated.textContent = data.rdap?.creationDate ? new Date(data.rdap.creationDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A';
+            if (detDomUpdated) detDomUpdated.textContent = data.rdap?.updatedDate ? new Date(data.rdap.updatedDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A';
+            if (detDomExpires) detDomExpires.textContent = data.domainStatus?.expiryDate || (data.rdap?.expiryDate ? new Date(data.rdap.expiryDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A');
+            if (detDomStatus) detDomStatus.textContent = data.rdap?.status || (data.domainStatus?.active ? 'Active' : 'Inactive');
+            if (detDomNs) detDomNs.textContent = (data.dns?.NS || []).join(', ') || 'None';
+            if (detDomPrivacy) detDomPrivacy.textContent = data.rdap?.privacyNotice || 'Registrant information is not publicly available in the returned RDAP data.';
         } else {
             sumDomainDot.innerHTML = '<span class="status-dot dot-warning"></span> Inactive';
             sumDomainStatusText.textContent = 'Check NS';
             sumDomainExp.textContent = 'No active nameservers';
 
-            detDomStatus.textContent = 'Inactive / Issue';
-            detDomIp.textContent = 'None';
-            detDomCdn.textContent = 'None';
-            detDomNs.textContent = 'None';
-            detDomExp.textContent = 'N/A';
+            if (detDomName) detDomName.textContent = data.domain;
+            if (detDomRegistrar) detDomRegistrar.textContent = 'N/A';
+            if (detDomCreated) detDomCreated.textContent = 'N/A';
+            if (detDomUpdated) detDomUpdated.textContent = 'N/A';
+            if (detDomExpires) detDomExpires.textContent = 'N/A';
+            if (detDomStatus) detDomStatus.textContent = 'Inactive / Issue';
+            if (detDomNs) detDomNs.textContent = 'None';
+            if (detDomPrivacy) detDomPrivacy.textContent = 'N/A';
         }
     }
 
     function renderSecurityAndInfra(data) {
-        const isHttps = data.website?.isHttps;
-        const hasSsl = !!data.ssl;
         const emailSec = data.security?.email || {};
-        const headersSec = data.security?.headers || {};
 
-        let emailStatusText = '<span class="status-indicator"><span class="status-dot dot-success"></span> Configured</span>';
-        if (emailSec.status === 'attention') emailStatusText = '<span class="status-indicator"><span class="status-dot dot-warning"></span> Attention Needed</span>';
-        if (emailSec.status === 'missing') emailStatusText = '<span class="status-indicator"><span class="status-dot dot-danger"></span> Missing SPF/DMARC</span>';
+        // 1. EMAIL SECURITY CARD (Individual breakdown with status indicators)
+        let mxText = '<span class="status-dot dot-warning"></span> No record';
+        if (emailSec.hasMx) {
+            const count = emailSec.mx.length;
+            mxText = `<span class="status-dot dot-success"></span> Configured · ${count} server${count === 1 ? '' : 's'}`;
+        }
 
-        let headerStatusText = `<span class="status-indicator"><span class="status-dot dot-success"></span> Score ${headersSec.score}/4</span>`;
-        if ((headersSec.score || 0) < 2) headerStatusText = '<span class="status-indicator"><span class="status-dot dot-warning"></span> Low Score</span>';
+        let spfText = '<span class="status-dot dot-warning"></span> Needs attention';
+        if (emailSec.hasSpf) {
+            spfText = '<span class="status-dot dot-success"></span> Configured';
+        }
+
+        let dkimText = '<span class="status-dot dot-neutral"></span> Could not be verified';
+        if ((emailSec.dkimSelectors || []).length > 0) {
+            dkimText = `<span class="status-dot dot-success"></span> Detected · ${emailSec.dkimSelectors.join(', ')}`;
+        }
+
+        let dmarcText = '<span class="status-dot dot-danger"></span> Not found';
+        if (emailSec.hasDmarc) {
+            const policy = emailSec.dmarcPolicy ? `p=${emailSec.dmarcPolicy}` : 'configured';
+            dmarcText = `<span class="status-dot dot-success"></span> Configured · ${policy}`;
+        }
 
         securityChecklist.innerHTML = `
-            <div class="check-item">
-                <span>HTTPS Encryption</span>
-                <span class="status-indicator"><span class="status-dot ${isHttps ? 'dot-success' : 'dot-danger'}"></span> ${isHttps ? 'Active' : 'Insecure'}</span>
+            <div class="info-item">
+                <span class="info-item-label">MX</span>
+                <span class="status-indicator">${mxText}</span>
             </div>
-            <div class="check-item">
-                <span>SSL Certificate</span>
-                <span class="status-indicator"><span class="status-dot ${hasSsl ? 'dot-success' : 'dot-danger'}"></span> ${hasSsl ? 'Valid' : 'Missing'}</span>
+            <div class="info-item">
+                <span class="info-item-label">SPF</span>
+                <span class="status-indicator">${spfText}</span>
             </div>
-            <div class="check-item">
-                <span>Email Security (SPF/DMARC)</span>
-                ${emailStatusText}
+            <div class="info-item">
+                <span class="info-item-label">DKIM</span>
+                <span class="status-indicator">${dkimText}</span>
             </div>
-            <div class="check-item">
-                <span>Security Headers</span>
-                ${headerStatusText}
-            </div>
-            <div class="check-item">
-                <span>Website Reachability</span>
-                <span class="status-indicator"><span class="status-dot ${data.website?.reachable ? 'dot-success' : 'dot-danger'}"></span> ${data.website?.reachable ? 'Reachable' : 'Unreachable'}</span>
+            <div class="info-item">
+                <span class="info-item-label">DMARC</span>
+                <span class="status-indicator">${dmarcText}</span>
             </div>
         `;
 
+        // 2. IP & HOSTING CARD (Beginner-friendly labels & compact layout)
+        const cdnName = data.website?.cdn;
+        const webServerVal = data.website?.server || 'Not determined';
+        const publicIps = (data.network?.resolvedIpv4 || []).join(', ') || 'None';
+        const asnVal = data.network?.asn || 'Not available';
+
+        const cdnText = cdnName
+            ? `<span class="status-dot dot-success"></span> ${cdnName} detected`
+            : '<span class="status-dot dot-neutral"></span> None detected';
+
+        const serverText = webServerVal !== 'Not determined' && webServerVal !== 'Undisclosed'
+            ? `<span class="status-dot dot-success"></span> ${webServerVal}`
+            : '<span class="status-dot dot-neutral"></span> Not determined';
+
+        const asnText = asnVal !== 'Not available' && asnVal !== 'N/A'
+            ? `<span class="status-dot dot-success"></span> ${asnVal}`
+            : '<span class="status-dot dot-neutral"></span> Not available';
+
         hostingInfoList.innerHTML = `
             <div class="info-item">
+                <span class="info-item-label">Public IP</span>
+                <span class="info-item-value">${publicIps}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-item-label">CDN / Proxy</span>
+                <span class="status-indicator">${cdnText}</span>
+            </div>
+            <div class="info-item">
                 <span class="info-item-label">Web Server</span>
-                <span class="info-item-value">${data.website?.server || 'Undisclosed'}</span>
+                <span class="status-indicator">${serverText}</span>
             </div>
             <div class="info-item">
-                <span class="info-item-label">CDN / Proxy Provider</span>
-                <span class="info-item-value">${data.website?.cdn || 'Direct'}</span>
-            </div>
-            <div class="info-item">
-                <span class="info-item-label">Resolved IPv4</span>
-                <span class="info-item-value">${(data.network?.resolvedIpv4 || []).join(', ') || 'None'}</span>
-            </div>
-            <div class="info-item">
-                <span class="info-item-label">Primary Nameservers</span>
-                <span class="info-item-value">${(data.dns?.NS || []).join(', ') || 'None'}</span>
-            </div>
-            <div class="info-item">
-                <span class="info-item-label">Response Time</span>
-                <span class="info-item-value">${data.website?.responseTimeMs || '--'} ms</span>
+                <span class="info-item-label">Network / ASN</span>
+                <span class="status-indicator">${asnText}</span>
             </div>
         `;
     }
@@ -366,16 +407,15 @@ document.addEventListener('DOMContentLoaded', () => {
         currentDnsValue.textContent = 'Querying...';
         propMatchCount.textContent = 'Querying resolvers...';
         propPercentageBadge.textContent = '0%';
-        propExplanation.textContent = 'Checking DNS propagation across global locations...';
+        propExplanation.textContent = 'Checking DNS across multiple public resolvers...';
         propProgressFill.style.width = '20%';
 
         // Professional loading state with placeholder rows
         propTableBody.innerHTML = `
-            <tr><td>Mountain View, US</td><td>Google Public DNS</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
-            <tr><td>Ashburn, US</td><td>Cloudflare DNS</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
-            <tr><td>London, UK</td><td>OpenDNS UK Node</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
-            <tr><td>Frankfurt, DE</td><td>Quad9 EU Central</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
-            <tr><td>Mumbai, IN</td><td>Google India Node</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
+            <tr><td>Google Public DNS</td><td>Google</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
+            <tr><td>Cloudflare DNS</td><td>Cloudflare</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
+            <tr><td>Quad9 Security</td><td>Quad9</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
+            <tr><td>OpenDNS / Cisco</td><td>Cisco</td><td><code>Checking...</code></td><td class="text-right"><span class="status-indicator"><span class="status-dot dot-neutral"></span> Checking</span></td></tr>
         `;
 
         techDetailsBody.innerHTML = `<tr><td colspan="4" class="text-center">Query in progress...</td></tr>`;
@@ -411,9 +451,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderPropagationSection(data) {
         currentDnsValue.textContent = data.primaryValue || 'No record found';
-        propMatchCount.textContent = data.summaryText || `${data.matchingCount} of ${data.totalTested} locations matching`;
+        propMatchCount.textContent = data.summaryText || `${data.matchingCount} of ${data.successfulCount || data.totalTested} responding resolvers match`;
         propPercentageBadge.textContent = `${data.percentage}%`;
-        propExplanation.textContent = data.explanationText || 'DNS propagation check completed.';
+        propExplanation.innerHTML = data.explanationText || 'DNS propagation check completed.';
         propProgressFill.style.width = `${data.percentage}%`;
 
         if (!data.resolvers || data.resolvers.length === 0) {
@@ -422,8 +462,6 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        const primary = data.primaryValue;
-
         // Render main resolver table
         propTableBody.innerHTML = data.resolvers.map(r => {
             let returnedVal = 'No Record';
@@ -431,19 +469,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 returnedVal = r.values.join(', ');
             }
 
-            let statusText = '<span class="status-indicator"><span class="status-dot dot-success"></span> Match</span>';
-            if (r.status === 'failed') {
-                statusText = '<span class="status-indicator"><span class="status-dot dot-danger"></span> Failed</span>';
-            } else if (r.status === 'empty' || primary === 'No record found') {
-                statusText = '<span class="status-indicator"><span class="status-dot dot-warning"></span> No Record</span>';
-            } else if (primary && !r.values.includes(primary)) {
-                statusText = '<span class="status-indicator"><span class="status-dot dot-warning"></span> Different</span>';
-            }
+            let dotClass = 'dot-success';
+            if (r.computedStatus === 'Unavailable') dotClass = 'dot-danger';
+            else if (r.computedStatus !== 'Match') dotClass = 'dot-warning';
+
+            const statusText = `<span class="status-indicator"><span class="status-dot ${dotClass}"></span> ${r.statusLabel || r.computedStatus}</span>`;
 
             return `
                 <tr>
-                    <td>${r.city}</td>
-                    <td><strong>${r.provider}</strong></td>
+                    <td><strong>${r.name || r.provider}</strong></td>
+                    <td>${r.provider}</td>
                     <td><code>${returnedVal}</code></td>
                     <td class="text-right">${statusText}</td>
                 </tr>

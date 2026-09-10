@@ -19,7 +19,7 @@
                     <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
                 </svg>
                 <span class="brand-title">SiteScope</span>
-                <span class="brand-badge">PRO</span>
+
             </div>
             <form id="check-form" class="search-form">
                 <div class="search-group">
@@ -229,16 +229,22 @@
                     <!-- Domain Tab Content -->
                     <div id="tab-content-domain" class="tab-pane hidden">
                         <div class="detail-grid">
-                            <div class="detail-cell"><span class="cell-label">Domain Status</span><span class="cell-val"
+                            <div class="detail-cell"><span class="cell-label">Domain</span><span class="cell-val"
+                                    id="det-dom-name">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Registrar</span><span class="cell-val"
+                                    id="det-dom-registrar">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Created</span><span class="cell-val"
+                                    id="det-dom-created">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Updated</span><span class="cell-val"
+                                    id="det-dom-updated">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Expires</span><span class="cell-val"
+                                    id="det-dom-expires">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Domain status</span><span class="cell-val"
                                     id="det-dom-status">--</span></div>
-                            <div class="detail-cell"><span class="cell-label">Resolved IPv4</span><span class="cell-val"
-                                    id="det-dom-ip">--</span></div>
-                            <div class="detail-cell"><span class="cell-label">CDN / Proxy Host</span><span
-                                    class="cell-val" id="det-dom-cdn">--</span></div>
-                            <div class="detail-cell"><span class="cell-label">Active Nameservers</span><span
-                                    class="cell-val" id="det-dom-ns">--</span></div>
-                            <div class="detail-cell"><span class="cell-label">SSL Expiration</span><span
-                                    class="cell-val" id="det-dom-exp">--</span></div>
+                            <div class="detail-cell"><span class="cell-label">Nameservers</span><span class="cell-val"
+                                    id="det-dom-ns">--</span></div>
+                            <div class="detail-cell full-width-cell"><span class="cell-label">Registration Data /
+                                    Privacy</span><span class="cell-val" id="det-dom-privacy">--</span></div>
                         </div>
                     </div>
                 </div>
@@ -249,8 +255,7 @@
                 <div class="prop-header">
                     <div class="prop-title-block">
                         <h2 class="section-title">DNS Propagation Checker</h2>
-                        <span class="section-subtitle">Querying global resolver nodes for domain resolution
-                            status</span>
+                        <span class="section-subtitle">Checking DNS across multiple public resolvers</span>
                     </div>
 
                     <div class="prop-controls">
@@ -272,7 +277,7 @@
                 <!-- Propagation Summary Bar -->
                 <div class="prop-meta-bar">
                     <div class="meta-item">
-                        <span class="meta-label">Expected Value:</span>
+                        <span class="meta-label">Current DNS Values:</span>
                         <code class="meta-code" id="current-dns-value">Checking...</code>
                     </div>
 
@@ -283,7 +288,7 @@
                     </div>
 
                     <div class="prop-explanation" id="prop-explanation">
-                        DNS is updated in most tested locations.
+                        Checking DNS across public resolvers.
                     </div>
 
                     <div class="prop-progress-bar">
@@ -296,15 +301,15 @@
                     <table class="data-table">
                         <thead>
                             <tr>
-                                <th>Country / City</th>
-                                <th>Resolver Provider</th>
+                                <th>Resolver</th>
+                                <th>Provider</th>
                                 <th>Returned DNS Value</th>
                                 <th class="text-right">Status</th>
                             </tr>
                         </thead>
                         <tbody id="propagation-table-body">
                             <tr>
-                                <td colspan="4" class="text-center">Initializing global queries...</td>
+                                <td colspan="4" class="text-center">Initializing resolver queries...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -312,7 +317,7 @@
 
                 <!-- Collapsible Technical Details Area -->
                 <details class="tech-details-wrap">
-                    <summary class="tech-details-summary">Technical Query Details ▾</summary>
+                    <summary class="tech-details-summary">Technical details ▾</summary>
                     <div class="tech-details-body">
                         <table class="tech-table">
                             <thead>
@@ -335,19 +340,29 @@
 
             <!-- SECTION 4: SECURITY & INFRASTRUCTURE PANELS -->
             <section class="bottom-grid">
-                <div class="panel">
-                    <h3 class="panel-title">Security Posture</h3>
-                    <div class="checklist" id="security-checklist">
-                        <!-- Dynamic Security Checklist -->
-                    </div>
-                </div>
 
-                <div class="panel">
-                    <h3 class="panel-title">Infrastructure Breakdown</h3>
+                <section class="panel">
+                    <div class="panel-header-row">
+                        <h3 class="panel-title">Email Security</h3>
+                    </div>
+                    <div id="security-checklist" class="info-list"></div>
+                    <div class="panel-footer-row" style="margin-top: 0.75rem;">
+                        <button id="view-email-dns-btn" class="open-detail-btn" data-tab="dns">View details
+                            &rarr;</button>
+                    </div>
+                </section>
+                <section class="panel">
+                    <div class="panel-header-row">
+                        <h3 class="panel-title">IP & Hosting</h3>
+                    </div>
                     <div class="info-list" id="hosting-info-list">
                         <!-- Dynamic Hosting List -->
                     </div>
-                </div>
+                    <div class="panel-footer-row" style="margin-top: 0.75rem;">
+                        <button id="view-hosting-detail-btn" class="open-detail-btn" data-tab="domain">View details
+                            &rarr;</button>
+                    </div>
+                </section>
             </section>
 
         </main>
