@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -117,6 +118,295 @@ async function detectDkimSelectors(domain) {
     return found;
 }
 
+// ─── Technology Detection ──────────────────────────────────────────────────────
+function detectTechnologies(headers, htmlBody) {
+    const techs = [];
+    const h = headers || {};
+    const html = (htmlBody || '').toLowerCase();
+    const serverHeader = (h['server'] || '').toLowerCase();
+    const poweredBy = (h['x-powered-by'] || '').toLowerCase();
+
+    // Helper to add a detection
+    const add = (category, name, confidence, evidence) => {
+        // Avoid duplicates
+        if (!techs.find(t => t.category === category && t.name === name)) {
+            techs.push({ category, name, confidence, evidence });
+        }
+    };
+
+    // ── CMS Detection ─────────────────────────────────────────────────────────
+    // WordPress — multiple indicators
+    const wpIndicators = [];
+    if (html.includes('wp-content/')) wpIndicators.push('wp-content/ path in HTML');
+    if (html.includes('wp-includes/')) wpIndicators.push('wp-includes/ path in HTML');
+    if (html.includes('wp-json')) wpIndicators.push('wp-json API reference');
+    if (/meta[^>]*name=["']generator["'][^>]*content=["']wordpress/i.test(htmlBody || '')) wpIndicators.push('WordPress generator meta tag');
+    if (html.includes('/wp-admin/')) wpIndicators.push('wp-admin path in HTML');
+    if (html.includes('wp-emoji')) wpIndicators.push('wp-emoji script reference');
+    if (wpIndicators.length >= 2) {
+        add('CMS', 'WordPress', 'Detected', wpIndicators.join('; '));
+    } else if (wpIndicators.length === 1) {
+        add('CMS', 'WordPress', 'Likely', wpIndicators[0]);
+    }
+
+    // Shopify
+    const shopifyIndicators = [];
+    if (h['x-shopid'] || h['x-shardid']) shopifyIndicators.push('Shopify-specific headers (x-shopid/x-shardid)');
+    if (html.includes('cdn.shopify.com')) shopifyIndicators.push('Shopify CDN reference');
+    if (html.includes('shopify.com')) shopifyIndicators.push('Shopify domain reference in HTML');
+    if (/myshopify\.com/.test(html)) shopifyIndicators.push('myshopify.com reference');
+    if (shopifyIndicators.length >= 2) {
+        add('CMS', 'Shopify', 'Detected', shopifyIndicators.join('; '));
+        add('E-commerce', 'Shopify', 'Detected', shopifyIndicators.join('; '));
+    } else if (shopifyIndicators.length === 1) {
+        add('CMS', 'Shopify', 'Likely', shopifyIndicators[0]);
+        add('E-commerce', 'Shopify', 'Likely', shopifyIndicators[0]);
+    }
+
+    // Drupal
+    if (html.includes('drupal.js') || html.includes('drupal.min.js') || html.includes('/sites/default/files/') || h['x-drupal-cache'] || h['x-drupal-dynamic-cache']) {
+        const evidence = [];
+        if (html.includes('drupal.js') || html.includes('drupal.min.js')) evidence.push('Drupal JS reference');
+        if (html.includes('/sites/default/files/')) evidence.push('Drupal default file path');
+        if (h['x-drupal-cache'] || h['x-drupal-dynamic-cache']) evidence.push('Drupal-specific HTTP headers');
+        add('CMS', 'Drupal', evidence.length >= 2 ? 'Detected' : 'Likely', evidence.join('; '));
+    }
+
+    // Joomla
+    if (html.includes('/media/jui/') || html.includes('/media/system/') || /meta[^>]*name=["']generator["'][^>]*content=["']joomla/i.test(htmlBody || '')) {
+        const evidence = [];
+        if (html.includes('/media/jui/')) evidence.push('Joomla media/jui path');
+        if (/meta[^>]*name=["']generator["'][^>]*content=["']joomla/i.test(htmlBody || '')) evidence.push('Joomla generator meta tag');
+        add('CMS', 'Joomla', evidence.length >= 2 ? 'Detected' : 'Likely', evidence.join('; '));
+    }
+
+    // Wix
+    if (html.includes('static.wixstatic.com') || html.includes('wix.com') || html.includes('x-wix-')) {
+        const evidence = [];
+        if (html.includes('static.wixstatic.com')) evidence.push('Wix static assets');
+        if (h['x-wix-request-id']) evidence.push('Wix-specific header');
+        add('CMS', 'Wix', evidence.length >= 2 ? 'Detected' : 'Likely', evidence.join('; ') || 'Wix references in HTML');
+    }
+
+    // Squarespace
+    if (html.includes('squarespace.com') || html.includes('static.squarespace.com') || html.includes('sqsp') || h['x-servedby']?.includes('squarespace')) {
+        const evidence = [];
+        if (html.includes('static.squarespace.com')) evidence.push('Squarespace static assets');
+        if (html.includes('sqsp')) evidence.push('Squarespace identifier in HTML');
+        add('CMS', 'Squarespace', evidence.length >= 2 ? 'Detected' : 'Likely', evidence.join('; ') || 'Squarespace references in HTML');
+    }
+
+    // Ghost CMS
+    if (/meta[^>]*name=["']generator["'][^>]*content=["']ghost/i.test(htmlBody || '') || html.includes('ghost.org') || html.includes('/ghost/')) {
+        add('CMS', 'Ghost', 'Likely', 'Ghost CMS markers in HTML');
+    }
+
+    // ── Web Server Detection ──────────────────────────────────────────────────
+    // Only report actual origin server, not CDN
+    const isCdnServer = serverHeader.includes('cloudflare') || serverHeader.includes('akamai') ||
+        serverHeader.includes('cloudfront') || serverHeader.includes('fastly') || serverHeader.includes('varnish');
+
+    if (!isCdnServer && serverHeader) {
+        if (serverHeader.includes('nginx')) {
+            add('Web Server', 'nginx', 'Detected', 'Server header: ' + h['server']);
+        } else if (serverHeader.includes('apache')) {
+            add('Web Server', 'Apache', 'Detected', 'Server header: ' + h['server']);
+        } else if (serverHeader.includes('iis') || serverHeader.includes('microsoft')) {
+            add('Web Server', 'IIS', 'Detected', 'Server header: ' + h['server']);
+        } else if (serverHeader.includes('litespeed')) {
+            add('Web Server', 'LiteSpeed', 'Detected', 'Server header: ' + h['server']);
+        } else if (serverHeader.includes('caddy')) {
+            add('Web Server', 'Caddy', 'Detected', 'Server header: ' + h['server']);
+        } else if (serverHeader) {
+            add('Web Server', h['server'], 'Detected', 'Server header value');
+        }
+    }
+
+    // ── CDN / Proxy Detection ─────────────────────────────────────────────────
+    if (serverHeader.includes('cloudflare') || h['cf-ray'] || h['cf-cache-status']) {
+        add('CDN / Proxy', 'Cloudflare', 'Detected', h['cf-ray'] ? 'CF-Ray header present' : 'Cloudflare server header');
+    }
+    if (serverHeader.includes('cloudfront') || h['x-amz-cf-id'] || h['x-amz-cf-pop']) {
+        add('CDN / Proxy', 'AWS CloudFront', 'Detected', h['x-amz-cf-id'] ? 'x-amz-cf-id header' : 'CloudFront server header');
+    }
+    if (serverHeader.includes('fastly') || h['x-served-by']?.includes('cache-') || h['x-fastly-request-id']) {
+        add('CDN / Proxy', 'Fastly', 'Detected', h['x-served-by'] ? 'x-served-by header' : 'Fastly server header');
+    }
+    if (serverHeader.includes('akamai') || h['x-akamai-transformed']) {
+        add('CDN / Proxy', 'Akamai', 'Detected', h['x-akamai-transformed'] ? 'Akamai transform header' : 'Akamai server header');
+    }
+    if (h['x-vercel-id'] || h['x-vercel-cache']) {
+        add('CDN / Proxy', 'Vercel', 'Detected', 'Vercel-specific headers');
+    }
+    if (h['x-netlify-request-id'] || (serverHeader.includes('netlify'))) {
+        add('CDN / Proxy', 'Netlify', 'Detected', 'Netlify-specific headers');
+    }
+    if (serverHeader.includes('varnish') || h['x-varnish']) {
+        add('CDN / Proxy', 'Varnish', 'Detected', h['x-varnish'] ? 'x-varnish header' : 'Varnish server header');
+    }
+
+    // ── Programming Language / Runtime ─────────────────────────────────────────
+    if (poweredBy.includes('php') || h['x-powered-by']?.match(/php/i) || serverHeader.includes('php')) {
+        add('Language / Runtime', 'PHP', 'Detected', h['x-powered-by'] ? 'X-Powered-By header: ' + h['x-powered-by'] : 'Server header indicates PHP');
+    } else {
+        const cookies = Array.isArray(h['set-cookie']) ? h['set-cookie'].join(';') : (h['set-cookie'] || '');
+        if (cookies.toLowerCase().includes('phpsessid')) {
+            add('Language / Runtime', 'PHP', 'Detected', 'PHPSESSID cookie found');
+        }
+    }
+
+    if (poweredBy.includes('asp.net') || poweredBy.includes('asp net')) {
+        add('Language / Runtime', 'ASP.NET', 'Detected', 'X-Powered-By header: ' + h['x-powered-by']);
+    } else if (h['x-aspnet-version'] || h['x-aspnetmvc-version']) {
+        add('Language / Runtime', 'ASP.NET', 'Detected', 'ASP.NET version header present');
+    }
+
+    if (poweredBy.includes('express') || poweredBy.includes('next.js')) {
+        add('Language / Runtime', 'Node.js', 'Likely', 'X-Powered-By suggests Node.js runtime');
+    }
+
+    if (poweredBy.includes('phusion passenger')) {
+        add('Language / Runtime', 'Ruby', 'Likely', 'Phusion Passenger detected in X-Powered-By');
+    }
+
+    // ── Frontend Framework Detection ──────────────────────────────────────────
+    // React
+    if (html.includes('__next') || html.includes('_next/static')) {
+        add('Frontend Framework', 'Next.js', 'Detected', '__next or _next/static found in HTML');
+        add('Frontend Framework', 'React', 'Detected', 'Next.js implies React');
+        if (!techs.find(t => t.category === 'Language / Runtime' && t.name === 'Node.js')) {
+            add('Language / Runtime', 'Node.js', 'Likely', 'Next.js typically runs on Node.js');
+        }
+    } else if (html.includes('react') && (html.includes('react-dom') || html.includes('react.production') || html.includes('reactroot') || html.includes('data-reactroot') || html.includes('data-reactid'))) {
+        add('Frontend Framework', 'React', 'Detected', 'React DOM references in HTML');
+    } else if (html.includes('react')) {
+        add('Frontend Framework', 'React', 'Likely', 'React reference in HTML (unconfirmed)');
+    }
+
+    // Vue.js / Nuxt
+    if (html.includes('__nuxt') || html.includes('/_nuxt/') || html.includes('nuxt.js')) {
+        add('Frontend Framework', 'Nuxt', 'Detected', 'Nuxt.js markers in HTML');
+        add('Frontend Framework', 'Vue.js', 'Detected', 'Nuxt implies Vue.js');
+    } else if (html.includes('data-v-') || html.includes('vue.js') || html.includes('vue.min.js') || html.includes('vue.runtime') || html.includes('data-vue-')) {
+        add('Frontend Framework', 'Vue.js', 'Detected', 'Vue.js markers in HTML');
+    }
+
+    // Angular
+    if (html.includes('ng-version') || html.includes('ng-app') || html.includes('angular.js') || html.includes('angular.min.js') || html.includes('ng-controller')) {
+        add('Frontend Framework', 'Angular', 'Detected', 'Angular markers in HTML');
+    }
+
+    // Svelte / SvelteKit
+    if (html.includes('__sveltekit') || html.includes('svelte')) {
+        add('Frontend Framework', 'Svelte', 'Likely', 'Svelte references in HTML');
+    }
+
+    // Bootstrap
+    if (html.includes('bootstrap.min.css') || html.includes('bootstrap.css') || html.includes('bootstrap.min.js') || html.includes('bootstrap.bundle')) {
+        add('Frontend Framework', 'Bootstrap', 'Detected', 'Bootstrap CSS/JS references');
+    }
+
+    // Tailwind CSS
+    if (html.includes('tailwindcss') || html.includes('tailwind.min.css')) {
+        add('Frontend Framework', 'Tailwind CSS', 'Detected', 'Tailwind CSS reference in HTML');
+    }
+
+    // jQuery
+    if (html.includes('jquery.min.js') || html.includes('jquery.js') || html.includes('jquery/')) {
+        add('JavaScript Library', 'jQuery', 'Detected', 'jQuery script reference');
+    }
+
+    // ── E-commerce ────────────────────────────────────────────────────────────
+    // WooCommerce (WordPress + WooCommerce indicators)
+    if (html.includes('woocommerce') || html.includes('wc-blocks') || html.includes('is-type-product')) {
+        add('E-commerce', 'WooCommerce', 'Detected', 'WooCommerce markers in HTML');
+    }
+
+    // Magento
+    const mageEv = [];
+    if (h['x-magento-cache-control'] || h['x-magento-tags']) mageEv.push('Magento-specific headers');
+    if (html.includes('mage/root.js') || html.includes('mage/cookies.js')) mageEv.push('Magento mage/ JS components');
+    if (html.includes('text/x-magento-init')) mageEv.push('Magento init script block');
+    if (mageEv.length >= 2) {
+        add('E-commerce', 'Magento', 'Detected', mageEv.join('; '));
+    }
+
+    // ── Analytics / Third-Party ───────────────────────────────────────────────
+    if (html.includes('google-analytics.com') || html.includes('googletagmanager.com') || html.includes('gtag(') || html.includes('gtm.js')) {
+        add('Analytics', 'Google Analytics / GTM', 'Detected', 'Google Analytics or Tag Manager scripts');
+    }
+    if (html.includes('facebook.net/en_US/fbevents') || html.includes('connect.facebook.net')) {
+        add('Analytics', 'Facebook Pixel', 'Detected', 'Facebook tracking pixel script');
+    }
+    if (html.includes('hotjar.com') || html.includes('hj(')) {
+        add('Analytics', 'Hotjar', 'Detected', 'Hotjar script reference');
+    }
+    if (html.includes('plausible.io')) {
+        add('Analytics', 'Plausible', 'Detected', 'Plausible Analytics script');
+    }
+    if (html.includes('cdn.segment.com') || html.includes('analytics.js')) {
+        add('Analytics', 'Segment', 'Likely', 'Segment analytics reference');
+    }
+
+    return techs;
+}
+
+// ─── Website Reputation / Safe Browsing ────────────────────────────────────────
+async function fetchReputation(domain) {
+    const apiKey = process.env.GOOGLE_SAFE_BROWSING_KEY;
+    if (!apiKey) {
+        return {
+            status: 'unavailable',
+            message: 'Reputation checking is currently unavailable.',
+            reason: 'API key is not configured.',
+            source: 'Google Safe Browsing',
+            checkedAt: new Date().toISOString()
+        };
+    }
+
+    try {
+        const payload = {
+            client: { clientId: 'sitescope', clientVersion: '2.0' },
+            threatInfo: {
+                threatTypes: ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE', 'POTENTIALLY_HARMFUL_APPLICATION'],
+                platformTypes: ['ANY_PLATFORM'],
+                threatEntryTypes: ['URL'],
+                threatEntries: [{ url: `http://${domain}` }, { url: `https://${domain}` }]
+            }
+        };
+
+        const response = await axios.post(`https://safebrowsing.googleapis.com/v4/threatMatches:find?key=${apiKey}`, payload, { timeout: 3500 });
+        const matches = response.data?.matches || [];
+
+        if (matches.length > 0) {
+            const categories = [...new Set(matches.map(m => m.threatType.replace(/_/g, ' ')))].join(', ');
+            return {
+                status: 'warning',
+                message: 'Warning detected',
+                reason: `Known threat detected: ${categories}`,
+                source: 'Google Safe Browsing',
+                checkedAt: new Date().toISOString()
+            };
+        }
+
+        return {
+            status: 'clear',
+            message: 'No known unsafe status detected.',
+            reason: 'No threats found in Google Safe Browsing database.',
+            source: 'Google Safe Browsing',
+            checkedAt: new Date().toISOString()
+        };
+    } catch (error) {
+        return {
+            status: 'unavailable',
+            message: 'Reputation checking is currently unavailable.',
+            reason: 'The reputation service could not be reached or timed out.',
+            source: 'Google Safe Browsing',
+            checkedAt: new Date().toISOString()
+        };
+    }
+}
+
 // Unique public DoH resolvers — no fake geographic duplicates
 const DNS_RESOLVERS = [
     { name: 'Google Public DNS', provider: 'Google', ip: '8.8.8.8', url: 'https://dns.google/resolve' },
@@ -150,6 +440,9 @@ app.post('/api/check', async (req, res) => {
     };
 
     try {
+        // 0. Start async non-blocking checks early
+        const reputationCheckPromise = fetchReputation(domain);
+
         // 1. DNS lookups
         const [aR, aaaaR, mxR, nsR, cnR, txtR] = await Promise.allSettled([
             dns.resolve4(domain), dns.resolve6(domain), dns.resolveMx(domain),
@@ -292,6 +585,17 @@ app.post('/api/check', async (req, res) => {
         emailSec.status = (!emailSec.hasSpf && !emailSec.hasDmarc) ? 'missing'
             : (!emailSec.hasSpf || !emailSec.hasDmarc) ? 'attention' : 'good';
         results.security.email = emailSec;
+
+        // 6. Technology detection — reuse the existing HTTP response
+        try {
+            const htmlBody = typeof response?.data === 'string' ? response.data : '';
+            results.technology = detectTechnologies(response?.headers || {}, htmlBody);
+        } catch (_techErr) {
+            results.technology = [];
+        }
+
+        // 7. Resolve Reputation
+        results.reputation = await reputationCheckPromise;
 
         res.json(results);
     } catch (e) {

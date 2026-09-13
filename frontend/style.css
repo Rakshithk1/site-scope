@@ -733,3 +733,98 @@ button {
     color: var(--text-heading);
     font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace;
 }
+
+/* 4-Column Bottom Grid for Technology & Reputation Panels */
+.bottom-grid-4col {
+    grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 1200px) {
+    .bottom-grid-4col {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .bottom-grid-4col {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Technology Detail Panel */
+.tech-detail-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.tech-detail-empty {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    padding: 0.4rem 0;
+}
+
+.tech-category-group {
+    margin-bottom: 0.25rem;
+}
+
+.tech-category-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    margin-bottom: 0.4rem;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid var(--border-muted);
+}
+
+.tech-det-item {
+    background: var(--bg-input);
+    border: 1px solid var(--border-muted);
+    border-radius: var(--radius-sm);
+    padding: 0.55rem 0.75rem;
+    margin-bottom: 0.35rem;
+}
+
+.tech-det-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.2rem;
+}
+
+.tech-det-name {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-heading);
+}
+
+.tech-confidence-badge {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.1rem 0.45rem;
+    border-radius: 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.confidence-detected {
+    background: rgba(63, 185, 80, 0.12);
+    color: var(--status-success);
+    border: 1px solid rgba(63, 185, 80, 0.3);
+}
+
+.confidence-likely {
+    background: rgba(210, 153, 34, 0.12);
+    color: var(--status-warning);
+    border: 1px solid rgba(210, 153, 34, 0.3);
+}
+
+.tech-det-evidence {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace;
+    line-height: 1.4;
+    word-break: break-word;
+}

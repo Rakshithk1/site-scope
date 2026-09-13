@@ -165,6 +165,8 @@
                         <button class="detail-tab-btn" data-tab="ssl">SSL Certificate</button>
                         <button class="detail-tab-btn" data-tab="dns">DNS Records</button>
                         <button class="detail-tab-btn" data-tab="domain">Domain Overview</button>
+                        <button class="detail-tab-btn" data-tab="technology">Technology</button>
+                        <button class="detail-tab-btn" data-tab="reputation">Website Reputation</button>
                     </div>
                     <button id="close-detail-panel" class="close-panel-btn" title="Close details">Close ✕</button>
                 </div>
@@ -245,6 +247,27 @@
                                     id="det-dom-ns">--</span></div>
                             <div class="detail-cell full-width-cell"><span class="cell-label">Registration Data /
                                     Privacy</span><span class="cell-val" id="det-dom-privacy">--</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Technology Tab Content -->
+                    <div id="tab-content-technology" class="tab-pane hidden">
+                        <div id="tech-detail-content" class="tech-detail-content">
+                            <p class="tech-detail-empty">Run an analysis to see detected technologies.</p>
+                        </div>
+                    </div>
+
+                    <!-- Website Reputation Tab Content -->
+                    <div id="tab-content-reputation" class="tab-pane hidden">
+                        <div class="detail-grid">
+                            <div class="detail-cell"><span class="cell-label">Source</span><span class="cell-val"
+                                    id="det-rep-source">Google Safe Browsing</span></div>
+                            <div class="detail-cell"><span class="cell-label">Status</span><span class="cell-val"
+                                    id="det-rep-status">Unavailable</span></div>
+                            <div class="detail-cell"><span class="cell-label">Check Timestamp</span><span
+                                    class="cell-val" id="det-rep-time">--</span></div>
+                            <div class="detail-cell full-width-cell"><span class="cell-label">Reason</span><span
+                                    class="cell-val" id="det-rep-reason">API key is not configured.</span></div>
                         </div>
                     </div>
                 </div>
@@ -338,8 +361,8 @@
                 </details>
             </section>
 
-            <!-- SECTION 4: SECURITY & INFRASTRUCTURE PANELS -->
-            <section class="bottom-grid">
+            <!-- SECTION 4: SECURITY, INFRASTRUCTURE, TECHNOLOGY & REPUTATION PANELS -->
+            <section class="bottom-grid bottom-grid-4col">
 
                 <section class="panel">
                     <div class="panel-header-row">
@@ -360,6 +383,43 @@
                     </div>
                     <div class="panel-footer-row" style="margin-top: 0.75rem;">
                         <button id="view-hosting-detail-btn" class="open-detail-btn" data-tab="domain">View details
+                            &rarr;</button>
+                    </div>
+                </section>
+                <section class="panel" id="technology-panel">
+                    <div class="panel-header-row">
+                        <h3 class="panel-title">Technology</h3>
+                    </div>
+                    <div class="info-list" id="technology-summary-list">
+                        <div class="info-item">
+                            <span class="info-item-label">Technology</span>
+                            <span class="status-indicator"><span class="status-dot dot-neutral"></span> Pending
+                                analysis</span>
+                        </div>
+                    </div>
+                    <div class="panel-footer-row" style="margin-top: 0.75rem;">
+                        <button id="view-tech-detail-btn" class="open-detail-btn" data-tab="technology">View details
+                            &rarr;</button>
+                    </div>
+                </section>
+                <section class="panel" id="reputation-panel">
+                    <div class="panel-header-row">
+                        <h3 class="panel-title">Website Reputation</h3>
+                    </div>
+                    <div class="info-list" id="reputation-summary-list">
+                        <div class="info-item">
+                            <span class="info-item-label">Status</span>
+                            <span class="status-indicator" id="rep-status-indicator">
+                                <span class="status-dot dot-neutral"></span> Check unavailable
+                            </span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-item-label" id="rep-explanation-text">Reputation checking is currently
+                                unavailable.</span>
+                        </div>
+                    </div>
+                    <div class="panel-footer-row" style="margin-top: 0.75rem;">
+                        <button id="view-rep-detail-btn" class="open-detail-btn" data-tab="reputation">View details
                             &rarr;</button>
                     </div>
                 </section>

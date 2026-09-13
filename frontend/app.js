@@ -78,6 +78,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const hostingInfoList = document.getElementById('hosting-info-list');
     const viewEmailDnsBtn = document.getElementById('view-email-dns-btn');
 
+    // Technology Elements
+    const technologySummaryList = document.getElementById('technology-summary-list');
+    const techDetailContent = document.getElementById('tech-detail-content');
+    const viewTechDetailBtn = document.getElementById('view-tech-detail-btn');
+
     const API_BASE = 'http://localhost:5000/api';
     let currentDomain = '';
 
@@ -104,6 +109,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (viewEmailDnsBtn) {
         viewEmailDnsBtn.addEventListener('click', () => {
             openDetailTab('dns');
+        });
+    }
+
+    if (viewTechDetailBtn) {
+        viewTechDetailBtn.addEventListener('click', () => {
+            openDetailTab('technology');
         });
     }
 
@@ -183,6 +194,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             renderTopSummary(data);
             renderSecurityAndInfra(data);
+            renderTechnology(data);
+            renderReputation(data);
             resultsSection.classList.remove('hidden');
 
             // Fetch propagation automatically for currently selected record type
@@ -403,6 +416,109 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
     }
 
+    // ─── Technology Rendering ───────────────────────────────────────────────────
+    function renderTechnology(data) {
+        const techs = data.technology || [];
+
+        // ── Compact summary panel ──
+        if (techs.length === 0) {
+            technologySummaryList.innerHTML = `
+                <div class="info-item">
+                    <span class="info-item-label">Technology</span>
+                    <span class="status-indicator"><span class="status-dot dot-neutral"></span> Could not be determined</span>
+                </div>
+            `;
+        } else {
+            // Display up to 4 most important detections with friendly labels
+            const categoryLabels = {
+                'CMS': 'Website platform',
+                'Web Server': 'Web server',
+                'CDN / Proxy': 'CDN / Proxy',
+                'Language / Runtime': 'Language',
+                'Frontend Framework': 'Framework',
+                'JavaScript Library': 'JS Library',
+                'E-commerce': 'E-commerce',
+                'Analytics': 'Analytics'
+            };
+
+            // Prioritize: CMS > Web Server > CDN > Language > Framework > JS Library > E-commerce > Analytics
+            const priorities = ['CMS', 'Web Server', 'CDN / Proxy', 'Language / Runtime', 'Frontend Framework', 'JavaScript Library', 'E-commerce', 'Analytics'];
+            const shown = [];
+            const seenCategories = new Set();
+
+            for (const cat of priorities) {
+                if (shown.length >= 4) break;
+                const match = techs.find(t => t.category === cat && !seenCategories.has(t.category));
+                if (match) {
+                    seenCategories.add(match.category);
+                    shown.push(match);
+                }
+            }
+
+            // Fill remaining slots with other detections
+            for (const t of techs) {
+                if (shown.length >= 4) break;
+                if (!shown.includes(t) && !seenCategories.has(t.category)) {
+                    seenCategories.add(t.category);
+                    shown.push(t);
+                }
+            }
+
+            technologySummaryList.innerHTML = shown.map(t => {
+                const label = categoryLabels[t.category] || t.category;
+                const dotClass = t.confidence === 'Detected' ? 'dot-success' : 'dot-warning';
+                const displayName = t.confidence === 'Likely' ? `Likely ${t.name}` : t.name;
+                return `
+                    <div class="info-item">
+                        <span class="info-item-label">${label}</span>
+                        <span class="status-indicator"><span class="status-dot ${dotClass}"></span> ${displayName}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ── Detailed technology tab ──
+        if (techs.length === 0) {
+            techDetailContent.innerHTML = '<p class="tech-detail-empty">Technology could not be determined for this domain. No confident detections from publicly observable evidence.</p>';
+            return;
+        }
+
+        // Group by category
+        const groups = {};
+        for (const t of techs) {
+            if (!groups[t.category]) groups[t.category] = [];
+            groups[t.category].push(t);
+        }
+
+        const categoryOrder = ['CMS', 'Web Server', 'CDN / Proxy', 'Language / Runtime', 'Frontend Framework', 'JavaScript Library', 'E-commerce', 'Analytics'];
+        const sortedCategories = Object.keys(groups).sort((a, b) => {
+            const ia = categoryOrder.indexOf(a);
+            const ib = categoryOrder.indexOf(b);
+            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        });
+
+        techDetailContent.innerHTML = sortedCategories.map(cat => {
+            const items = groups[cat];
+            return `
+                <div class="tech-category-group">
+                    <div class="tech-category-label">${cat}</div>
+                    ${items.map(t => {
+                const badgeClass = t.confidence === 'Detected' ? 'confidence-detected' : 'confidence-likely';
+                return `
+                            <div class="tech-det-item">
+                                <div class="tech-det-header">
+                                    <span class="tech-det-name">${t.name}</span>
+                                    <span class="tech-confidence-badge ${badgeClass}">${t.confidence}</span>
+                                </div>
+                                <div class="tech-det-evidence">${t.evidence}</div>
+                            </div>
+                        `;
+            }).join('')}
+                </div>
+            `;
+        }).join('');
+    }
+
     async function fetchDnsPropagation(domain, recordType) {
         currentDnsValue.textContent = 'Querying...';
         propMatchCount.textContent = 'Querying resolvers...';
@@ -467,10 +583,13 @@ document.addEventListener('DOMContentLoaded', () => {
             let returnedVal = 'No Record';
             if (r.values && r.values.length > 0) {
                 returnedVal = r.values.join(', ');
+            } else if (r.computedStatus === 'Unavailable') {
+                returnedVal = '—';
             }
 
             let dotClass = 'dot-success';
             if (r.computedStatus === 'Unavailable') dotClass = 'dot-danger';
+            else if (r.computedStatus === 'No Record') dotClass = 'dot-warning';
             else if (r.computedStatus !== 'Match') dotClass = 'dot-warning';
 
             const statusText = `<span class="status-indicator"><span class="status-dot ${dotClass}"></span> ${r.statusLabel || r.computedStatus}</span>`;
@@ -494,5 +613,63 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td>${r.queryStatus}</td>
             </tr>
         `).join('');
+    }
+
+    function renderReputation(data) {
+        const rep = data.reputation || {
+            status: 'unavailable',
+            message: 'Reputation checking is currently unavailable.',
+            reason: 'API key is not configured.',
+            source: 'Google Safe Browsing',
+            checkedAt: new Date().toISOString()
+        };
+
+        const repStatusIndicator = document.getElementById('rep-status-indicator');
+        const repExplanationText = document.getElementById('rep-explanation-text');
+
+        const detRepSource = document.getElementById('det-rep-source');
+        const detRepStatus = document.getElementById('det-rep-status');
+        const detRepTime = document.getElementById('det-rep-time');
+        const detRepReason = document.getElementById('det-rep-reason');
+
+        let dotClass = 'dot-neutral';
+        let labelText = 'Check unavailable';
+        let explanationText = 'Reputation checking is currently unavailable.';
+        let detailStatusText = 'Unavailable';
+
+        if (rep.status === 'clear' || rep.status === 'safe') {
+            dotClass = 'dot-success';
+            labelText = 'No known unsafe status detected.';
+            explanationText = 'No known unsafe status detected.';
+            detailStatusText = 'Clear';
+        } else if (rep.status === 'warning') {
+            dotClass = 'dot-warning';
+            labelText = 'Warning detected';
+            explanationText = 'Warning detected on website.';
+            detailStatusText = 'Warning detected';
+        } else {
+            dotClass = 'dot-neutral';
+            labelText = 'Check unavailable';
+            explanationText = 'Reputation checking is currently unavailable.';
+            detailStatusText = 'Unavailable';
+        }
+
+        if (repStatusIndicator) {
+            repStatusIndicator.innerHTML = `<span class="status-dot ${dotClass}"></span> ${labelText}`;
+        }
+
+        if (repExplanationText) {
+            repExplanationText.textContent = explanationText;
+        }
+
+        if (detRepSource) detRepSource.textContent = rep.source || 'Google Safe Browsing';
+        if (detRepStatus) detRepStatus.textContent = detailStatusText;
+        if (detRepTime) {
+            const timeStr = rep.checkedAt
+                ? new Date(rep.checkedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                : new Date().toLocaleTimeString();
+            detRepTime.textContent = timeStr;
+        }
+        if (detRepReason) detRepReason.textContent = rep.reason || 'API key is not configured.';
     }
 });
