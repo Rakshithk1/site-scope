@@ -35,51 +35,146 @@
                 </div>
             </form>
         </header>
-        <!-- Top Navigation -->
-        <nav class="top-nav" style="margin: 1rem 0; display: flex; gap: 2rem; font-weight: 500;">
-            <a href="#" id="nav-overview" class="nav-link active">Overview</a>
-            <a href="#" id="nav-assessment" class="nav-link">Security Assessment</a>
+        <!-- Top Navigation Tab Bar -->
+        <nav class="top-nav hidden" aria-label="Dashboard views">
+            <div class="top-nav-tabs">
+                <button type="button" id="nav-overview" class="nav-tab-btn active" role="tab" aria-selected="true">
+                    <svg class="tab-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2">
+                        <rect x="3" y="3" width="7" height="7" rx="1" />
+                        <rect x="14" y="3" width="7" height="7" rx="1" />
+                        <rect x="14" y="14" width="7" height="7" rx="1" />
+                        <rect x="3" y="14" width="7" height="7" rx="1" />
+                    </svg>
+                    Overview
+                </button>
+                <button type="button" id="nav-assessment" class="nav-tab-btn" role="tab" aria-selected="false">
+                    <svg class="tab-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    </svg>
+                    Security Assessment
+                </button>
+            </div>
         </nav>
         <!-- Assessment Section (hidden by default) -->
         <section id="assessment-section" class="dashboard-main hidden">
-            <h2>Security Assessment</h2>
-            <form id="assessment-form" class="assessment-form" style="display: grid; gap: 1rem; max-width: 600px;">
-                <label>Business size:
-                    <select id="biz-size" required>
-                        <option value="small">Small</option>
+            <div class="assessment-container">
+                <!-- Assessment Header -->
+                <div class="assessment-header">
+                    <h2 class="assessment-title">Security Assessment</h2>
+                    <p class="assessment-subtitle">Understand what protections may be appropriate for your website.</p>
+                </div>
+
+                <!-- Assessment Form -->
+                <form id="assessment-form" class="assessment-form">
+                    <!-- Hidden selects to maintain backward compatibility with form handlers -->
+                    <select id="biz-size" class="hidden-select" required>
+                        <option value="small" selected>Small</option>
                         <option value="medium">Medium</option>
                         <option value="organization">Organization</option>
                     </select>
-                </label>
-                <label>Website type:
-                    <select id="site-type" required>
-                        <option value="business">Business</option>
+                    <select id="site-type" class="hidden-select" required>
+                        <option value="business" selected>Business</option>
                         <option value="ecommerce">E-commerce</option>
                         <option value="blog">Blog</option>
-                        <option value="saas">SaaS‑Web App</option>
+                        <option value="saas">SaaS / Web App</option>
                         <option value="portal">Portal</option>
                         <option value="other">Other</option>
                     </select>
-                </label>
-                <label>Data handled (choose most sensitive):
-                    <select id="data-handled" required>
-                        <option value="public">Public</option>
+                    <select id="data-handled" class="hidden-select" required>
+                        <option value="public" selected>Public</option>
                         <option value="customer">Customer info</option>
                         <option value="accounts">User accounts</option>
                         <option value="payments">Payments</option>
                         <option value="sensitive">Sensitive info</option>
                     </select>
-                </label>
-                <button type="submit" id="run-assessment-btn" class="btn-primary-sm">Run Assessment</button>
-            </form>
-            <div id="assessment-result" class="assessment-result" style="margin-top: 1.5rem; display:none;">
-                <h3>Overall Risk: <span id="risk-level"></span></h3>
-                <h4>What is already in place</h4>
-                <ul id="already-list"></ul>
-                <h4>Areas to review</h4>
-                <ul id="review-list"></ul>
-                <h4>Recommendations</h4>
-                <ul id="rec-list"></ul>
+
+                    <!-- Option Group 1: Business Size -->
+                    <div class="assessment-group">
+                        <label class="group-label">Business size</label>
+                        <div class="option-pills" data-select-id="biz-size">
+                            <button type="button" class="option-pill active" data-value="small">Small</button>
+                            <button type="button" class="option-pill" data-value="medium">Medium</button>
+                            <button type="button" class="option-pill" data-value="organization">Organization</button>
+                        </div>
+                    </div>
+
+                    <!-- Option Group 2: Website Type -->
+                    <div class="assessment-group">
+                        <label class="group-label">Website type</label>
+                        <div class="option-pills" data-select-id="site-type">
+                            <button type="button" class="option-pill active" data-value="business">Business</button>
+                            <button type="button" class="option-pill" data-value="ecommerce">E-commerce</button>
+                            <button type="button" class="option-pill" data-value="blog">Blog</option>
+                                <button type="button" class="option-pill" data-value="saas">SaaS / Web App</button>
+                                <button type="button" class="option-pill" data-value="portal">Portal</option>
+                                    <button type="button" class="option-pill" data-value="other">Other</button>
+                        </div>
+                    </div>
+
+                    <!-- Option Group 3: Data Handled -->
+                    <div class="assessment-group">
+                        <label class="group-label">Data handled</label>
+                        <div class="option-pills" data-select-id="data-handled">
+                            <button type="button" class="option-pill active" data-value="public">Public</button>
+                            <button type="button" class="option-pill" data-value="customer">Customer info</button>
+                            <button type="button" class="option-pill" data-value="accounts">User accounts</button>
+                            <button type="button" class="option-pill" data-value="payments">Payments</button>
+                            <button type="button" class="option-pill" data-value="sensitive">Sensitive info</button>
+                        </div>
+                    </div>
+
+                    <!-- Form Footer -->
+                    <div class="assessment-form-footer">
+                        <span class="form-note">Based on your answers and the current website scan.</span>
+                        <button type="submit" id="run-assessment-btn" class="btn-primary-sm">Run Assessment</button>
+                    </div>
+                </form>
+
+                <!-- Result State -->
+                <div id="assessment-result" class="assessment-result hidden" style="display: none;">
+                    <!-- Overall Risk Card -->
+                    <div class="risk-card" id="risk-card">
+                        <div class="risk-card-label">Overall Risk</div>
+                        <div class="risk-header-row">
+                            <div class="risk-badge risk-low" id="risk-badge">
+                                <span id="risk-level">LOW</span>
+                            </div>
+                        </div>
+                        <p class="risk-explanation" id="risk-explanation">No critical technical issues identified for
+                            the current scan configuration.</p>
+                    </div>
+
+                    <!-- 2-Column Findings Layout -->
+                    <div class="assessment-grid">
+                        <!-- What is already in place -->
+                        <div class="findings-card">
+                            <div class="findings-card-header">
+                                <span class="header-icon icon-success">✓</span>
+                                <h3>What is already in place</h3>
+                            </div>
+                            <ul id="already-list" class="styled-list"></ul>
+                        </div>
+
+                        <!-- Areas to review -->
+                        <div class="findings-card">
+                            <div class="findings-card-header">
+                                <span class="header-icon icon-warning">!</span>
+                                <h3>Areas to review</h3>
+                            </div>
+                            <ul id="review-list" class="styled-list"></ul>
+                        </div>
+                    </div>
+
+                    <!-- Recommended Priorities -->
+                    <div class="recommendations-card">
+                        <div class="findings-card-header">
+                            <h3>Recommended priorities</h3>
+                        </div>
+                        <div id="rec-list" class="rec-numbered-list"></div>
+                    </div>
+                </div>
             </div>
         </section>
 

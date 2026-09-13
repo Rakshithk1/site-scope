@@ -143,15 +143,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const assessmentSection = document.getElementById('assessment-section');
 
     function showOverview() {
-        if (navOverview) navOverview.classList.add('active');
-        if (navAssessment) navAssessment.classList.remove('active');
+        if (navOverview) {
+            navOverview.classList.add('active');
+            navOverview.setAttribute('aria-selected', 'true');
+        }
+        if (navAssessment) {
+            navAssessment.classList.remove('active');
+            navAssessment.setAttribute('aria-selected', 'false');
+        }
         if (assessmentSection) assessmentSection.classList.add('hidden');
         if (resultsSection) resultsSection.classList.remove('hidden');
     }
 
     function showAssessment() {
-        if (navAssessment) navAssessment.classList.add('active');
-        if (navOverview) navOverview.classList.remove('active');
+        if (navAssessment) {
+            navAssessment.classList.add('active');
+            navAssessment.setAttribute('aria-selected', 'true');
+        }
+        if (navOverview) {
+            navOverview.classList.remove('active');
+            navOverview.setAttribute('aria-selected', 'false');
+        }
         if (resultsSection) resultsSection.classList.add('hidden');
         if (assessmentSection) assessmentSection.classList.remove('hidden');
     }
@@ -209,96 +221,133 @@ document.addEventListener('DOMContentLoaded', () => {
         return 'Critical';
     }
 
+    // Setup interactive pill buttons for assessment form options
+    document.querySelectorAll('.option-pills').forEach(container => {
+        const selectId = container.dataset.selectId;
+        const targetSelect = document.getElementById(selectId);
+        if (!targetSelect) return;
+
+        container.querySelectorAll('.option-pill').forEach(pill => {
+            pill.addEventListener('click', () => {
+                container.querySelectorAll('.option-pill').forEach(btn => btn.classList.remove('active'));
+                pill.classList.add('active');
+                targetSelect.value = pill.dataset.value;
+            });
+        });
+    });
+
     function populateAssessment(analysis) {
         const bizSize = document.getElementById('biz-size').value;
         const dataHandled = document.getElementById('data-handled').value;
         const score = computeRiskScore(bizSize, dataHandled, analysis);
         const risk = mapScoreToRisk(score);
-        riskLevelSpan.textContent = risk;
 
-        // 1. Already in place
-        alreadyList.innerHTML = '';
+        const riskBadge = document.getElementById('risk-badge');
+        const riskExplanation = document.getElementById('risk-explanation');
+        if (riskLevelSpan) riskLevelSpan.textContent = risk.toUpperCase();
+
+        if (riskBadge) {
+            riskBadge.className = `risk-badge risk-${risk.toLowerCase()}`;
+        }
+
+        if (riskExplanation) {
+            if (risk === 'Low') {
+                riskExplanation.textContent = 'Low security risk detected. Your domain currently maintains essential technical security controls for its profile.';
+            } else if (risk === 'Medium') {
+                riskExplanation.textContent = 'Moderate security risk detected. Review identified technical configuration areas or data security requirements.';
+            } else if (risk === 'High') {
+                riskExplanation.textContent = 'High security risk detected. Essential security headers, email authentication, or certificate controls require review.';
+            } else {
+                riskExplanation.textContent = 'Critical security risk detected. Essential security controls are missing or expiring. Immediate action recommended.';
+            }
+        }
+
         const emailSec = analysis.security?.email;
         const headersSec = analysis.security?.headers;
 
-        if (analysis.ssl && (analysis.ssl.valid || analysis.ssl.daysRemaining > 0)) {
+        // 1. What is already in place
+        alreadyList.innerHTML = '';
+        const addAlready = (text) => {
             const li = document.createElement('li');
-            li.textContent = 'Valid SSL certificate';
+            li.innerHTML = `<span class="list-icon icon-green">✓</span><span>${text}</span>`;
             alreadyList.appendChild(li);
+        };
+
+        if (analysis.ssl && (analysis.ssl.valid || analysis.ssl.daysRemaining > 0)) {
+            addAlready('Valid SSL certificate');
         }
         if (headersSec && typeof headersSec.score === 'number' && headersSec.score >= 3) {
-            const li = document.createElement('li');
-            li.textContent = 'Key security headers present';
-            alreadyList.appendChild(li);
+            addAlready('Key security headers present');
         }
         if (emailSec && emailSec.hasSpf && emailSec.hasDmarc) {
-            const li = document.createElement('li');
-            li.textContent = 'SPF and DMARC email security configured';
-            alreadyList.appendChild(li);
+            addAlready('SPF and DMARC configured');
         }
         if (alreadyList.children.length === 0) {
-            const li = document.createElement('li');
-            li.textContent = 'None identified from automated checks';
-            alreadyList.appendChild(li);
+            addAlready('None identified from automated checks');
         }
 
         // 2. Areas to review
         reviewList.innerHTML = '';
-        if (analysis.ssl && typeof analysis.ssl.daysRemaining === 'number' && analysis.ssl.daysRemaining <= 14) {
+        const addReview = (text, isClean = false) => {
             const li = document.createElement('li');
-            li.textContent = 'SSL certificate expiring soon or expired';
+            const iconClass = isClean ? 'icon-green' : 'icon-amber';
+            const iconChar = isClean ? '✓' : '!';
+            li.innerHTML = `<span class="list-icon ${iconClass}">${iconChar}</span><span>${text}</span>`;
             reviewList.appendChild(li);
+        };
+
+        if (analysis.ssl && typeof analysis.ssl.daysRemaining === 'number' && analysis.ssl.daysRemaining <= 14) {
+            addReview('SSL certificate expiring soon or expired');
         }
         if (headersSec && typeof headersSec.score === 'number' && headersSec.score < 3) {
-            const li = document.createElement('li');
-            li.textContent = 'Missing or weak security headers';
-            reviewList.appendChild(li);
+            addReview('Missing or weak security headers');
         }
         if (emailSec && emailSec.hasMx && (!emailSec.hasSpf || !emailSec.hasDmarc)) {
-            const li = document.createElement('li');
-            li.textContent = 'Email security (SPF/DMARC) incomplete';
-            reviewList.appendChild(li);
+            addReview('Email security (SPF/DMARC) incomplete');
         }
         if (reviewList.children.length === 0) {
-            const li = document.createElement('li');
-            li.textContent = 'No critical technical issues found in automated scan';
-            reviewList.appendChild(li);
+            addReview('No critical technical issues were identified.', true);
         }
 
-        // 3. Prioritized recommendations
+        // 3. Recommended priorities (Numbered list 01, 02...)
         recList.innerHTML = '';
+        let recIndex = 1;
+        const addRec = (title, desc) => {
+            const numStr = recIndex < 10 ? `0${recIndex}` : `${recIndex}`;
+            recIndex++;
+            const item = document.createElement('div');
+            item.className = 'rec-item';
+            item.innerHTML = `
+                <div class="rec-number">${numStr}</div>
+                <div class="rec-body">
+                    <div class="rec-title">${title}</div>
+                    <div class="rec-desc">${desc}</div>
+                </div>
+            `;
+            recList.appendChild(item);
+        };
+
         if (analysis.ssl && typeof analysis.ssl.daysRemaining === 'number' && analysis.ssl.daysRemaining <= 14) {
-            const li = document.createElement('li');
-            li.textContent = 'Renew or replace SSL certificate before expiration.';
-            recList.appendChild(li);
+            addRec('SSL Certificate Renewal', 'Renew or replace SSL certificate before expiration.');
         }
         if (headersSec && typeof headersSec.score === 'number' && headersSec.score < 3) {
-            const li = document.createElement('li');
-            li.textContent = 'Implement missing security headers (e.g., CSP, X-Content-Type-Options, HSTS).';
-            recList.appendChild(li);
+            addRec('Security Headers Implementation', 'Implement missing security headers (e.g., CSP, X-Content-Type-Options, HSTS).');
         }
         if (emailSec && emailSec.hasMx && (!emailSec.hasSpf || !emailSec.hasDmarc)) {
-            const li = document.createElement('li');
-            li.textContent = 'Configure SPF and DMARC records for email authentication.';
-            recList.appendChild(li);
+            addRec('Email Security Configuration', 'Configure SPF and DMARC records for email authentication.');
         }
         if (['customer', 'accounts', 'payments', 'sensitive'].includes(dataHandled)) {
-            const li = document.createElement('li');
-            li.textContent = 'Enforce multi-factor authentication (MFA) and data encryption for sensitive user data.';
-            recList.appendChild(li);
+            addRec('Data Protection & Access Control', 'Enforce multi-factor authentication (MFA) and data encryption for sensitive user data.');
         }
         if (['medium', 'organization'].includes(bizSize)) {
-            const li = document.createElement('li');
-            li.textContent = 'Establish formal security monitoring, incident response, and regular vulnerability scans.';
-            recList.appendChild(li);
+            addRec('Security Monitoring & Audit', 'Establish formal security monitoring, incident response, and regular vulnerability scans.');
         }
-        if (recList.children.length === 0) {
-            const li = document.createElement('li');
-            li.textContent = 'Maintain existing security controls and perform routine software updates.';
-            recList.appendChild(li);
+        if (recIndex === 1) {
+            addRec('Baseline Security Maintenance', 'Maintain existing security controls and perform routine software updates.');
         }
 
-        assessmentResultDiv.style.display = 'block';
+        assessmentResultDiv.classList.remove('hidden');
+        assessmentResultDiv.style.display = 'flex';
     }
 
     if (assessmentForm) {
