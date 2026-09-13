@@ -8,6 +8,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const resultsSection = document.getElementById('results-section');
     const scannedDomainName = document.getElementById('scanned-domain-name');
     const scanTimestamp = document.getElementById('scan-timestamp');
+    // Top navigation is hidden on landing page; will be shown after first successful analysis
+    const topNav = document.querySelector('.top-nav');
+    if (topNav) topNav.classList.add('hidden');
+
+    // Holds the most recent scan result so the assessment can use it
+    let lastAnalysisData = null;
 
     // Summary Card Indicators
     const sumWebDot = document.getElementById('sum-web-dot');
@@ -131,6 +137,181 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // ----- Navigation between Overview and Security Assessment -----
+    const navOverview = document.getElementById('nav-overview');
+    const navAssessment = document.getElementById('nav-assessment');
+    const assessmentSection = document.getElementById('assessment-section');
+
+    function showOverview() {
+        if (navOverview) navOverview.classList.add('active');
+        if (navAssessment) navAssessment.classList.remove('active');
+        if (assessmentSection) assessmentSection.classList.add('hidden');
+        if (resultsSection) resultsSection.classList.remove('hidden');
+    }
+
+    function showAssessment() {
+        if (navAssessment) navAssessment.classList.add('active');
+        if (navOverview) navOverview.classList.remove('active');
+        if (resultsSection) resultsSection.classList.add('hidden');
+        if (assessmentSection) assessmentSection.classList.remove('hidden');
+    }
+
+    if (navOverview) navOverview.addEventListener('click', (e) => { e.preventDefault(); showOverview(); });
+    if (navAssessment) navAssessment.addEventListener('click', (e) => { e.preventDefault(); showAssessment(); });
+
+    // ----- Security Assessment handling -----
+    const assessmentForm = document.getElementById('assessment-form');
+    const assessmentResultDiv = document.getElementById('assessment-result');
+    const riskLevelSpan = document.getElementById('risk-level');
+    const alreadyList = document.getElementById('already-list');
+    const reviewList = document.getElementById('review-list');
+    const recList = document.getElementById('rec-list');
+
+    function computeRiskScore(bizSize, dataHandled, analysis) {
+        let score = 0;
+        // 1. SSL check
+        if (analysis.ssl && typeof analysis.ssl.daysRemaining === 'number') {
+            if (analysis.ssl.daysRemaining <= 0) score += 3;
+            else if (analysis.ssl.daysRemaining <= 14) score += 2;
+        }
+
+        // 2. Security headers (score is count of present headers 0..4)
+        if (analysis.security && analysis.security.headers && typeof analysis.security.headers.score === 'number') {
+            const hdrScore = analysis.security.headers.score;
+            if (hdrScore === 0) score += 2;
+            else if (hdrScore < 3) score += 1;
+        }
+
+        // 3. Email security
+        if (analysis.security && analysis.security.email) {
+            const em = analysis.security.email;
+            if (em.hasMx) {
+                if (!em.hasSpf && !em.hasDmarc) score += 2;
+                else if (!em.hasSpf || !em.hasDmarc) score += 1;
+            }
+        }
+
+        // 4. Business size impact
+        if (bizSize === 'medium') score += 1;
+        if (bizSize === 'organization') score += 2;
+
+        // 5. Data sensitivity impact
+        if (['customer', 'accounts'].includes(dataHandled)) score += 1;
+        if (['payments', 'sensitive'].includes(dataHandled)) score += 2;
+
+        return score;
+    }
+
+    function mapScoreToRisk(score) {
+        if (score <= 1) return 'Low';
+        if (score <= 3) return 'Medium';
+        if (score <= 5) return 'High';
+        return 'Critical';
+    }
+
+    function populateAssessment(analysis) {
+        const bizSize = document.getElementById('biz-size').value;
+        const dataHandled = document.getElementById('data-handled').value;
+        const score = computeRiskScore(bizSize, dataHandled, analysis);
+        const risk = mapScoreToRisk(score);
+        riskLevelSpan.textContent = risk;
+
+        // 1. Already in place
+        alreadyList.innerHTML = '';
+        const emailSec = analysis.security?.email;
+        const headersSec = analysis.security?.headers;
+
+        if (analysis.ssl && (analysis.ssl.valid || analysis.ssl.daysRemaining > 0)) {
+            const li = document.createElement('li');
+            li.textContent = 'Valid SSL certificate';
+            alreadyList.appendChild(li);
+        }
+        if (headersSec && typeof headersSec.score === 'number' && headersSec.score >= 3) {
+            const li = document.createElement('li');
+            li.textContent = 'Key security headers present';
+            alreadyList.appendChild(li);
+        }
+        if (emailSec && emailSec.hasSpf && emailSec.hasDmarc) {
+            const li = document.createElement('li');
+            li.textContent = 'SPF and DMARC email security configured';
+            alreadyList.appendChild(li);
+        }
+        if (alreadyList.children.length === 0) {
+            const li = document.createElement('li');
+            li.textContent = 'None identified from automated checks';
+            alreadyList.appendChild(li);
+        }
+
+        // 2. Areas to review
+        reviewList.innerHTML = '';
+        if (analysis.ssl && typeof analysis.ssl.daysRemaining === 'number' && analysis.ssl.daysRemaining <= 14) {
+            const li = document.createElement('li');
+            li.textContent = 'SSL certificate expiring soon or expired';
+            reviewList.appendChild(li);
+        }
+        if (headersSec && typeof headersSec.score === 'number' && headersSec.score < 3) {
+            const li = document.createElement('li');
+            li.textContent = 'Missing or weak security headers';
+            reviewList.appendChild(li);
+        }
+        if (emailSec && emailSec.hasMx && (!emailSec.hasSpf || !emailSec.hasDmarc)) {
+            const li = document.createElement('li');
+            li.textContent = 'Email security (SPF/DMARC) incomplete';
+            reviewList.appendChild(li);
+        }
+        if (reviewList.children.length === 0) {
+            const li = document.createElement('li');
+            li.textContent = 'No critical technical issues found in automated scan';
+            reviewList.appendChild(li);
+        }
+
+        // 3. Prioritized recommendations
+        recList.innerHTML = '';
+        if (analysis.ssl && typeof analysis.ssl.daysRemaining === 'number' && analysis.ssl.daysRemaining <= 14) {
+            const li = document.createElement('li');
+            li.textContent = 'Renew or replace SSL certificate before expiration.';
+            recList.appendChild(li);
+        }
+        if (headersSec && typeof headersSec.score === 'number' && headersSec.score < 3) {
+            const li = document.createElement('li');
+            li.textContent = 'Implement missing security headers (e.g., CSP, X-Content-Type-Options, HSTS).';
+            recList.appendChild(li);
+        }
+        if (emailSec && emailSec.hasMx && (!emailSec.hasSpf || !emailSec.hasDmarc)) {
+            const li = document.createElement('li');
+            li.textContent = 'Configure SPF and DMARC records for email authentication.';
+            recList.appendChild(li);
+        }
+        if (['customer', 'accounts', 'payments', 'sensitive'].includes(dataHandled)) {
+            const li = document.createElement('li');
+            li.textContent = 'Enforce multi-factor authentication (MFA) and data encryption for sensitive user data.';
+            recList.appendChild(li);
+        }
+        if (['medium', 'organization'].includes(bizSize)) {
+            const li = document.createElement('li');
+            li.textContent = 'Establish formal security monitoring, incident response, and regular vulnerability scans.';
+            recList.appendChild(li);
+        }
+        if (recList.children.length === 0) {
+            const li = document.createElement('li');
+            li.textContent = 'Maintain existing security controls and perform routine software updates.';
+            recList.appendChild(li);
+        }
+
+        assessmentResultDiv.style.display = 'block';
+    }
+
+    if (assessmentForm) {
+        assessmentForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (!lastAnalysisData) {
+                alert('Run a domain analysis first (Overview) before running assessment.');
+                return;
+            }
+            populateAssessment(lastAnalysisData);
+        });
+    }
+
     function openDetailTab(tabName) {
         sharedDetailPanel.classList.remove('hidden');
         switchDetailTab(tabName);
@@ -192,12 +373,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 throw new Error(data.error || 'Failed to analyze domain');
             }
 
+            lastAnalysisData = data; // store for Security Assessment use
             renderTopSummary(data);
             renderSecurityAndInfra(data);
             renderTechnology(data);
             renderReputation(data);
             renderHealth(data);
             resultsSection.classList.remove('hidden');
+            // Ensure navigation is visible and default view is Overview after analysis
+            if (topNav) topNav.classList.remove('hidden');
+            showOverview();
 
             // Fetch propagation automatically for currently selected record type
             fetchDnsPropagation(domain, recordTypeSelect.value);

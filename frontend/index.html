@@ -35,6 +35,53 @@
                 </div>
             </form>
         </header>
+        <!-- Top Navigation -->
+        <nav class="top-nav" style="margin: 1rem 0; display: flex; gap: 2rem; font-weight: 500;">
+            <a href="#" id="nav-overview" class="nav-link active">Overview</a>
+            <a href="#" id="nav-assessment" class="nav-link">Security Assessment</a>
+        </nav>
+        <!-- Assessment Section (hidden by default) -->
+        <section id="assessment-section" class="dashboard-main hidden">
+            <h2>Security Assessment</h2>
+            <form id="assessment-form" class="assessment-form" style="display: grid; gap: 1rem; max-width: 600px;">
+                <label>Business size:
+                    <select id="biz-size" required>
+                        <option value="small">Small</option>
+                        <option value="medium">Medium</option>
+                        <option value="organization">Organization</option>
+                    </select>
+                </label>
+                <label>Website type:
+                    <select id="site-type" required>
+                        <option value="business">Business</option>
+                        <option value="ecommerce">E-commerce</option>
+                        <option value="blog">Blog</option>
+                        <option value="saas">SaaS‑Web App</option>
+                        <option value="portal">Portal</option>
+                        <option value="other">Other</option>
+                    </select>
+                </label>
+                <label>Data handled (choose most sensitive):
+                    <select id="data-handled" required>
+                        <option value="public">Public</option>
+                        <option value="customer">Customer info</option>
+                        <option value="accounts">User accounts</option>
+                        <option value="payments">Payments</option>
+                        <option value="sensitive">Sensitive info</option>
+                    </select>
+                </label>
+                <button type="submit" id="run-assessment-btn" class="btn-primary-sm">Run Assessment</button>
+            </form>
+            <div id="assessment-result" class="assessment-result" style="margin-top: 1.5rem; display:none;">
+                <h3>Overall Risk: <span id="risk-level"></span></h3>
+                <h4>What is already in place</h4>
+                <ul id="already-list"></ul>
+                <h4>Areas to review</h4>
+                <ul id="review-list"></ul>
+                <h4>Recommendations</h4>
+                <ul id="rec-list"></ul>
+            </div>
+        </section>
 
         <div id="loader" class="loader hidden">
             <div class="spinner"></div>
