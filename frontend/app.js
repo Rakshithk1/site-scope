@@ -137,39 +137,145 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // ----- Navigation between Overview and Security Assessment -----
+    // ----- Navigation between Overview, Security Assessment, and Monitoring -----
     const navOverview = document.getElementById('nav-overview');
     const navAssessment = document.getElementById('nav-assessment');
+    const navMonitoring = document.getElementById('nav-monitoring');
     const assessmentSection = document.getElementById('assessment-section');
+    const monitoringSection = document.getElementById('monitoring-section');
+    const signinSection = document.getElementById('signin-section');
+    const createAccountSection = document.getElementById('create-account-section');
+
+    const monitoringDomainDisplay = document.getElementById('monitoring-domain-display');
+
+    function updateMonitoringUI(domain) {
+        if (monitoringDomainDisplay) monitoringDomainDisplay.textContent = domain || '—';
+    }
+
+    const FREQ_LABELS = { '15': 'Every 15 min', '30': 'Every 30 min', '60': 'Every 1 hour', '360': 'Every 6 hours', '720': 'Every 12 hours', '1440': 'Every 24 hours' };
+    const CHECK_NAMES = { 'check-availability': 'Website availability', 'check-ssl': 'SSL certificate expiry', 'check-domain': 'Domain expiry', 'check-dns': 'DNS changes' };
+
+    function updateMonitoringSummary() {
+        if (!currentDomain) return;
+
+        const checkListEl = document.getElementById('mon-ready-checks');
+        const freqEl = document.getElementById('mon-ready-freq');
+        const domainEl = document.getElementById('mon-ready-domain');
+
+        if (domainEl) domainEl.textContent = currentDomain;
+
+        if (checkListEl) {
+            const checks = [];
+            document.querySelectorAll('.mon-check-box').forEach(box => {
+                if (box.getAttribute('data-checked') === 'true') {
+                    const checkId = box.closest('.mon-check-item')?.id;
+                    if (checkId && CHECK_NAMES[checkId]) checks.push(`<li>${CHECK_NAMES[checkId]}</li>`);
+                }
+            });
+            checkListEl.innerHTML = checks.length ? checks.join('') : '<li>None selected</li>';
+        }
+
+        if (freqEl) {
+            const activeFreqBtn = document.querySelector('.mon-freq-btn.active');
+            const frequency = activeFreqBtn ? activeFreqBtn.dataset.value : '30';
+            freqEl.textContent = FREQ_LABELS[frequency] || `Every ${frequency} min`;
+        }
+    }
+
+    function hideAllMainSections() {
+        if (resultsSection) resultsSection.classList.add('hidden');
+        if (assessmentSection) assessmentSection.classList.add('hidden');
+        if (monitoringSection) monitoringSection.classList.add('hidden');
+        if (signinSection) signinSection.classList.add('hidden');
+        if (createAccountSection) createAccountSection.classList.add('hidden');
+    }
 
     function showOverview() {
-        if (navOverview) {
-            navOverview.classList.add('active');
-            navOverview.setAttribute('aria-selected', 'true');
-        }
-        if (navAssessment) {
-            navAssessment.classList.remove('active');
-            navAssessment.setAttribute('aria-selected', 'false');
-        }
-        if (assessmentSection) assessmentSection.classList.add('hidden');
+        if (navOverview) navOverview.classList.add('active');
+        if (navAssessment) navAssessment.classList.remove('active');
+        if (navMonitoring) navMonitoring.classList.remove('active');
+        hideAllMainSections();
         if (resultsSection) resultsSection.classList.remove('hidden');
     }
 
     function showAssessment() {
-        if (navAssessment) {
-            navAssessment.classList.add('active');
-            navAssessment.setAttribute('aria-selected', 'true');
-        }
-        if (navOverview) {
-            navOverview.classList.remove('active');
-            navOverview.setAttribute('aria-selected', 'false');
-        }
-        if (resultsSection) resultsSection.classList.add('hidden');
+        if (navAssessment) navAssessment.classList.add('active');
+        if (navOverview) navOverview.classList.remove('active');
+        if (navMonitoring) navMonitoring.classList.remove('active');
+        hideAllMainSections();
         if (assessmentSection) assessmentSection.classList.remove('hidden');
+    }
+
+    function showMonitoring() {
+        if (navMonitoring) navMonitoring.classList.add('active');
+        if (navOverview) navOverview.classList.remove('active');
+        if (navAssessment) navAssessment.classList.remove('active');
+        if (lastAnalysisData && lastAnalysisData.domain) {
+            updateMonitoringUI(lastAnalysisData.domain);
+        }
+        hideAllMainSections();
+        if (monitoringSection) monitoringSection.classList.remove('hidden');
+        updateMonitoringSummary();
+    }
+
+    function showSignIn() {
+        hideAllMainSections();
+        if (signinSection) signinSection.classList.remove('hidden');
+    }
+
+    function showCreateAccount() {
+        hideAllMainSections();
+        if (createAccountSection) createAccountSection.classList.remove('hidden');
     }
 
     if (navOverview) navOverview.addEventListener('click', (e) => { e.preventDefault(); showOverview(); });
     if (navAssessment) navAssessment.addEventListener('click', (e) => { e.preventDefault(); showAssessment(); });
+    if (navMonitoring) navMonitoring.addEventListener('click', (e) => { e.preventDefault(); showMonitoring(); });
+
+    // Auth flows
+    const monSigninBtn = document.getElementById('mon-signin-btn');
+    const monCreateBtn = document.getElementById('mon-create-btn');
+    const linkToSignin = document.getElementById('link-to-signin');
+    const linkToCreate = document.getElementById('link-to-create');
+
+    if (monSigninBtn) monSigninBtn.addEventListener('click', showSignIn);
+    if (monCreateBtn) monCreateBtn.addEventListener('click', showCreateAccount);
+    if (linkToSignin) linkToSignin.addEventListener('click', showSignIn);
+    if (linkToCreate) linkToCreate.addEventListener('click', showCreateAccount);
+
+    document.querySelectorAll('.auth-back-btn').forEach(btn => {
+        btn.addEventListener('click', showMonitoring);
+    });
+
+    // Checkbox toggles for monitoring checks
+    document.querySelectorAll('.mon-check-box').forEach(box => {
+        const toggle = () => {
+            const checked = box.getAttribute('data-checked') !== 'true';
+            box.setAttribute('data-checked', checked ? 'true' : 'false');
+            box.setAttribute('aria-checked', checked ? 'true' : 'false');
+            box.closest('.mon-check-item').classList.toggle('checked', checked);
+            updateMonitoringSummary();
+        };
+        box.addEventListener('click', toggle);
+        box.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } });
+        // Set initial visual state
+        const isChecked = box.getAttribute('data-checked') === 'true';
+        box.closest('.mon-check-item').classList.toggle('checked', isChecked);
+    });
+
+    // Frequency pill selection
+    const freqGrid = document.getElementById('mon-freq-grid');
+    if (freqGrid) {
+        freqGrid.querySelectorAll('.mon-freq-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                freqGrid.querySelectorAll('.mon-freq-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                updateMonitoringSummary();
+            });
+        });
+    }
+
+
 
     // ----- Security Assessment handling -----
     const assessmentForm = document.getElementById('assessment-form');
@@ -423,6 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             lastAnalysisData = data; // store for Security Assessment use
+            updateMonitoringUI(data.domain);
             renderTopSummary(data);
             renderSecurityAndInfra(data);
             renderTechnology(data);

@@ -55,6 +55,14 @@
                     </svg>
                     Security Assessment
                 </button>
+                <button type="button" id="nav-monitoring" class="nav-tab-btn" role="tab" aria-selected="false">
+                    <svg class="tab-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2">
+                        <circle cx="12" cy="12" r="10" />
+                        <polyline points="12 6 12 12 16 14" />
+                    </svg>
+                    Monitoring
+                </button>
             </div>
         </nav>
         <!-- Assessment Section (hidden by default) -->
@@ -173,6 +181,200 @@
                             <h3>Recommended priorities</h3>
                         </div>
                         <div id="rec-list" class="rec-numbered-list"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Monitoring Section (hidden by default) -->
+        <section id="monitoring-section" class="dashboard-main hidden">
+            <div class="monitoring-container">
+                <div class="monitoring-card">
+
+                    <!-- Header -->
+                    <div class="monitoring-header">
+                        <h2 class="monitoring-title">Website Monitoring</h2>
+                        <p class="monitoring-subtitle">Choose what you want SiteScope to monitor.</p>
+                    </div>
+
+                    <!-- Website Row -->
+                    <div class="mon-row">
+                        <span class="mon-row-label">Website</span>
+                        <span class="mon-row-value" id="monitoring-domain-display">—</span>
+                    </div>
+
+                    <!-- Checks -->
+                    <div class="mon-section">
+                        <div class="mon-section-title">Checks</div>
+                        <div class="mon-checks">
+                            <label class="mon-check-item checked" id="check-availability">
+                                <span class="mon-check-box" aria-role="checkbox" aria-checked="true" data-checked="true"
+                                    tabindex="0"></span>
+                                <span class="mon-check-content">
+                                    <span class="mon-check-name">Website availability</span>
+                                    <span class="mon-check-desc">Detect when your website goes down</span>
+                                </span>
+                            </label>
+                            <label class="mon-check-item checked" id="check-ssl">
+                                <span class="mon-check-box" aria-role="checkbox" aria-checked="true" data-checked="true"
+                                    tabindex="0"></span>
+                                <span class="mon-check-content">
+                                    <span class="mon-check-name">SSL certificate expiry</span>
+                                    <span class="mon-check-desc">Alert before your certificate expires</span>
+                                </span>
+                            </label>
+                            <label class="mon-check-item checked" id="check-domain">
+                                <span class="mon-check-box" aria-role="checkbox" aria-checked="true" data-checked="true"
+                                    tabindex="0"></span>
+                                <span class="mon-check-content">
+                                    <span class="mon-check-name">Domain expiry</span>
+                                    <span class="mon-check-desc">Alert before your domain registration expires</span>
+                                </span>
+                            </label>
+                            <label class="mon-check-item" id="check-dns">
+                                <span class="mon-check-box" aria-role="checkbox" aria-checked="false"
+                                    data-checked="false" tabindex="0"></span>
+                                <span class="mon-check-content">
+                                    <span class="mon-check-name">DNS changes</span>
+                                    <span class="mon-check-desc">Detect unexpected DNS record modifications</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Frequency -->
+                    <div class="mon-section">
+                        <div class="mon-section-title">Check frequency</div>
+                        <div class="mon-freq-grid" id="mon-freq-grid">
+                            <button type="button" class="mon-freq-btn" data-value="15">Every 15 min</button>
+                            <button type="button" class="mon-freq-btn active" data-value="30">Every 30 min</button>
+                            <button type="button" class="mon-freq-btn" data-value="60">Every 1 hour</button>
+                            <button type="button" class="mon-freq-btn" data-value="360">Every 6 hours</button>
+                            <button type="button" class="mon-freq-btn" data-value="720">Every 12 hours</button>
+                            <button type="button" class="mon-freq-btn" data-value="1440">Every 24 hours</button>
+                        </div>
+                    </div>
+
+                    <!-- Ready-to-monitor summary (live, updates as user changes selections) -->
+                    <div class="mon-ready-panel">
+                        <div class="mon-ready-header">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                                <polyline points="22 4 12 14.01 9 11.01" />
+                            </svg>
+                            Ready to monitor
+                        </div>
+                        <div class="mon-ready-body">
+                            <div class="mon-ready-row">
+                                <span class="mon-ready-label">Website</span>
+                                <span class="mon-ready-value" id="mon-ready-domain">—</span>
+                            </div>
+                            <div class="mon-ready-row">
+                                <span class="mon-ready-label">Selected checks</span>
+                                <ul class="mon-ready-value-list" id="mon-ready-checks">
+                                    <li>Website availability</li>
+                                    <li>SSL certificate expiry</li>
+                                    <li>Domain expiry</li>
+                                </ul>
+                            </div>
+                            <div class="mon-ready-row">
+                                <span class="mon-ready-label">Frequency</span>
+                                <span class="mon-ready-value" id="mon-ready-freq">Every 30 min</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Auth CTA -->
+                    <div class="mon-auth-gate">
+                        <p class="mon-auth-notice-text">
+                            An account is required to save monitoring settings and receive future alerts.
+                        </p>
+                        <div class="mon-auth-actions">
+                            <button type="button" id="mon-signin-btn" class="btn-primary-sm">Sign in to start
+                                monitoring</button>
+                            <button type="button" id="mon-create-btn" class="btn-secondary-sm">Create account</button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- Sign In Section (hidden by default) -->
+        <section id="signin-section" class="dashboard-main hidden">
+            <div class="auth-container">
+                <button type="button" class="btn-ghost auth-back-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="19" y1="12" x2="5" y2="12" />
+                        <polyline points="12 19 5 12 12 5" />
+                    </svg>
+                    Back to Monitoring
+                </button>
+                <div class="auth-card">
+                    <div class="auth-header">
+                        <h2>Sign in to SiteScope</h2>
+                    </div>
+                    <form class="auth-form" onsubmit="event.preventDefault();">
+                        <div class="auth-field">
+                            <label for="signin-email">Email</label>
+                            <input type="email" id="signin-email" class="auth-input" placeholder="name@company.com">
+                        </div>
+                        <div class="auth-field">
+                            <label for="signin-password">Password</label>
+                            <input type="password" id="signin-password" class="auth-input" placeholder="••••••••">
+                        </div>
+                        <div class="auth-actions">
+                            <button type="submit" class="btn-primary-sm auth-submit-btn">Sign In</button>
+                            <button type="button" class="btn-text auth-forgot-btn">Forgot password?</button>
+                        </div>
+                    </form>
+                    <div class="auth-footer">
+                        Don't have an account? <button type="button" class="btn-text auth-switch-link"
+                            id="link-to-create">Create account</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Create Account Section (hidden by default) -->
+        <section id="create-account-section" class="dashboard-main hidden">
+            <div class="auth-container">
+                <button type="button" class="btn-ghost auth-back-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="19" y1="12" x2="5" y2="12" />
+                        <polyline points="12 19 5 12 12 5" />
+                    </svg>
+                    Back to Monitoring
+                </button>
+                <div class="auth-card">
+                    <div class="auth-header">
+                        <h2>Create your SiteScope account</h2>
+                    </div>
+                    <form class="auth-form" onsubmit="event.preventDefault();">
+                        <div class="auth-field">
+                            <label for="create-name">Name</label>
+                            <input type="text" id="create-name" class="auth-input" placeholder="Full name">
+                        </div>
+                        <div class="auth-field">
+                            <label for="create-email">Email</label>
+                            <input type="email" id="create-email" class="auth-input" placeholder="name@company.com">
+                        </div>
+                        <div class="auth-field">
+                            <label for="create-password">Password</label>
+                            <input type="password" id="create-password" class="auth-input" placeholder="••••••••">
+                        </div>
+                        <div class="auth-field">
+                            <label for="create-password-confirm">Confirm password</label>
+                            <input type="password" id="create-password-confirm" class="auth-input"
+                                placeholder="••••••••">
+                        </div>
+                        <button type="submit" class="btn-primary-sm auth-submit-btn auth-submit-full">Create
+                            account</button>
+                    </form>
+                    <div class="auth-footer">
+                        Already have an account? <button type="button" class="btn-text auth-switch-link"
+                            id="link-to-signin">Sign in</button>
                     </div>
                 </div>
             </div>
