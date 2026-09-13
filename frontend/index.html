@@ -273,6 +273,54 @@
                 </div>
             </section>
 
+            <!-- SECTION 2.5: WEBSITE HEALTH SUMMARY -->
+            <section class="health-summary-panel hidden" id="health-summary-panel">
+                <div class="health-header">
+                    <div class="health-score-block">
+                        <h2 class="section-title" style="margin-bottom:0; border:none;">Website Health</h2>
+                        <div class="health-score-display">
+                            <span id="health-score-number" class="score-number">--</span><span class="score-max"> /
+                                100</span>
+                        </div>
+                        <div class="health-score-status" id="health-score-status">Pending...</div>
+                        <div class="health-attention-count" id="health-attention-count">-- things need attention</div>
+                        <div class="health-basis-count" id="health-basis-count"></div>
+                    </div>
+                    <div class="health-breakdown">
+                        <div class="health-row"><span class="health-label">Website</span><span class="health-val"
+                                id="hlth-web">--</span></div>
+                        <div class="health-row"><span class="health-label">SSL Certificate</span><span
+                                class="health-val" id="hlth-ssl">--</span></div>
+                        <div class="health-row"><span class="health-label">DNS</span><span class="health-val"
+                                id="hlth-dns">--</span></div>
+                        <div class="health-row"><span class="health-label">Domain</span><span class="health-val"
+                                id="hlth-dom">--</span></div>
+                        <div class="health-row"><span class="health-label">Email Security</span><span class="health-val"
+                                id="hlth-eml">--</span></div>
+                        <div class="health-row"><span class="health-label">Security Headers</span><span
+                                class="health-val" id="hlth-sec">--</span></div>
+                        <div class="health-row"><span class="health-label">Reputation</span><span class="health-val"
+                                id="hlth-rep">--</span></div>
+                    </div>
+                </div>
+
+                <details class="health-details-wrap">
+                    <summary class="health-details-summary">See what needs attention &rarr;</summary>
+                    <div class="health-details-body">
+                        <div class="health-findings-grid">
+                            <div class="findings-col">
+                                <h4 class="findings-title">Needs Attention</h4>
+                                <ul class="findings-list attention-list" id="findings-attention-list"></ul>
+                            </div>
+                            <div class="findings-col">
+                                <h4 class="findings-title">Good</h4>
+                                <ul class="findings-list good-list" id="findings-good-list"></ul>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+            </section>
+
             <!-- SECTION 3: V2 MILESTONE 1 — DNS PROPAGATION CHECKER -->
             <section class="propagation-section" id="dns-propagation-checker">
                 <div class="prop-header">
@@ -307,7 +355,10 @@
                     <div class="meta-item">
                         <span class="meta-label">Propagation Ratio:</span>
                         <span class="meta-val" id="prop-match-count">-- / -- matching</span>
-                        <span class="meta-badge" id="prop-percentage-badge">0%</span>
+                        <div class="meta-info" id="prop-matching-info"></div>
+                        <div class="meta-info" id="prop-no-record-info"></div>
+                        <div class="meta-info" id="prop-unavailable-info"></div>
+
                     </div>
 
                     <div class="prop-explanation" id="prop-explanation">

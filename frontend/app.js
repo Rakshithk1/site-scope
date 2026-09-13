@@ -196,6 +196,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderSecurityAndInfra(data);
             renderTechnology(data);
             renderReputation(data);
+            renderHealth(data);
             resultsSection.classList.remove('hidden');
 
             // Fetch propagation automatically for currently selected record type
@@ -522,7 +523,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function fetchDnsPropagation(domain, recordType) {
         currentDnsValue.textContent = 'Querying...';
         propMatchCount.textContent = 'Querying resolvers...';
-        propPercentageBadge.textContent = '0%';
+        if (propPercentageBadge) propPercentageBadge.textContent = '0%';
         propExplanation.textContent = 'Checking DNS across multiple public resolvers...';
         propProgressFill.style.width = '20%';
 
@@ -551,7 +552,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (err) {
             currentDnsValue.textContent = 'No record found';
             propMatchCount.textContent = 'Query Error';
-            propPercentageBadge.textContent = '0%';
+            if (propPercentageBadge) propPercentageBadge.textContent = '0%';
             propExplanation.textContent = 'Could not retrieve DNS propagation data for this record.';
             propProgressFill.style.width = '0%';
             propTableBody.innerHTML = `
@@ -567,9 +568,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderPropagationSection(data) {
         currentDnsValue.textContent = data.primaryValue || 'No record found';
-        propMatchCount.textContent = data.summaryText || `${data.matchingCount} of ${data.successfulCount || data.totalTested} responding resolvers match`;
-        propPercentageBadge.textContent = `${data.percentage}%`;
-        propExplanation.innerHTML = data.explanationText || 'DNS propagation check completed.';
+        // Compute resolver statistics
+        const totalResolvers = data.resolvers ? data.resolvers.length : 0;
+        const respondingResolvers = data.resolvers ? data.resolvers.filter(r => r.computedStatus !== 'Unavailable').length : 0;
+        const matchingResolvers = data.resolvers ? data.resolvers.filter(r => r.computedStatus === 'Match').length : 0;
+        const noRecordResolvers = data.resolvers ? data.resolvers.filter(r => r.computedStatus === 'No Record').length : 0;
+        const unavailableResolvers = data.resolvers ? data.resolvers.filter(r => r.computedStatus === 'Unavailable').length : 0;
+        // Update summary line
+        propMatchCount.textContent = `${matchingResolvers} of ${respondingResolvers} responding resolvers match · ${data.percentage}%`;
+        // Update detailed info lines
+        const propMatchingInfo = document.getElementById('prop-matching-info');
+        const propNoRecordInfo = document.getElementById('prop-no-record-info');
+        const propUnavailableInfo = document.getElementById('prop-unavailable-info');
+        if (propMatchingInfo) propMatchingInfo.textContent = `${matchingResolvers} responders returned the current DNS value.`;
+        if (propNoRecordInfo) propNoRecordInfo.textContent = `${noRecordResolvers} responders returned no record.`;
+        if (propUnavailableInfo) propUnavailableInfo.textContent = `${unavailableResolvers} resolvers were unavailable.`;
+        if (propPercentageBadge) if (propPercentageBadge) propPercentageBadge.textContent = `${data.percentage}%`;
+        propExplanation.textContent = `${data.percentage}% of responding resolvers match.`;
         propProgressFill.style.width = `${data.percentage}%`;
 
         if (!data.resolvers || data.resolvers.length === 0) {
@@ -671,5 +686,217 @@ document.addEventListener('DOMContentLoaded', () => {
             detRepTime.textContent = timeStr;
         }
         if (detRepReason) detRepReason.textContent = rep.reason || 'API key is not configured.';
+    }
+
+    function renderHealth(data) {
+        const healthPanel = document.getElementById('health-summary-panel');
+        if (!healthPanel) return;
+
+        let maxPoints = 0;
+        let earnedPoints = 0;
+
+        const attention = [];
+        const good = [];
+
+        // Evaluators return { points, max, display, status, findings: [{msg, type}] }
+        const categories = {};
+
+        // 1. Website (20 pts)
+        let webPts = 0;
+        let webMax = 20;
+        let webStat = 'neutral', webDisp = 'Not checked';
+        if (data.website) {
+            if (data.website.reachable) {
+                if (data.website.statusCode >= 200 && data.website.statusCode < 400) {
+                    webPts = 20; webStat = 'good'; webDisp = 'Healthy';
+                    good.push({ msg: `Website is reachable (HTTP ${data.website.statusCode})` });
+                } else {
+                    webPts = 10; webStat = 'warn'; webDisp = 'Warning';
+                    attention.push({ msg: `Website returned status ${data.website.statusCode}`, type: 'warn' });
+                }
+            } else {
+                webPts = 0; webStat = 'crit'; webDisp = 'Unreachable';
+                attention.push({ msg: 'Website is unreachable', type: 'crit' });
+            }
+        }
+        categories['web'] = { p: webPts, m: webMax, d: webDisp, s: webStat };
+
+        // 2. SSL (20 pts)
+        let sslPts = 0;
+        let sslMax = 20;
+        let sslStat = 'neutral', sslDisp = 'Not checked';
+        if (data.ssl && data.ssl.issuer !== '--' && data.ssl.daysRemaining !== undefined) {
+            if (data.ssl.valid && data.ssl.hostnameMatch) {
+                if (data.ssl.daysRemaining > 14) {
+                    sslPts = 20; sslStat = 'good'; sslDisp = 'Healthy';
+                    good.push({ msg: `SSL certificate is valid (expires in ${data.ssl.daysRemaining} days)` });
+                } else {
+                    sslPts = 15; sslStat = 'warn'; sslDisp = 'Expiring Soon';
+                    attention.push({ msg: `SSL certificate expires soon (${data.ssl.daysRemaining} days)`, type: 'warn' });
+                }
+            } else {
+                sslPts = 0; sslStat = 'crit'; sslDisp = 'Invalid';
+                attention.push({ msg: 'SSL certificate is invalid or mismatch', type: 'crit' });
+            }
+        } else if (data.ssl && data.ssl.daysRemaining === undefined) {
+            sslPts = 0; sslStat = 'crit'; sslDisp = 'Not found';
+            attention.push({ msg: 'No valid SSL certificate found', type: 'crit' });
+        }
+        categories['ssl'] = { p: sslPts, m: sslMax, d: sslDisp, s: sslStat };
+
+        // 3. DNS (15 pts)
+        let dnsPts = 0;
+        let dnsMax = 15;
+        let dnsStat = 'neutral', dnsDisp = 'Not checked';
+        if (data.dns) {
+            if ((data.dns.A && data.dns.A.length > 0) || (data.dns.AAAA && data.dns.AAAA.length > 0)) {
+                dnsPts = 15; dnsStat = 'good'; dnsDisp = 'Healthy';
+                good.push({ msg: 'DNS records successfully resolved' });
+            } else {
+                dnsPts = 0; dnsStat = 'crit'; dnsDisp = 'Failure';
+                attention.push({ msg: 'Primary DNS records (A/AAAA) not found', type: 'crit' });
+            }
+        }
+        categories['dns'] = { p: dnsPts, m: dnsMax, d: dnsDisp, s: dnsStat };
+
+        // 4. Domain (10 pts)
+        let domPts = 0;
+        let domMax = 10;
+        let domStat = 'neutral', domDisp = 'Not checked';
+        if (data.domainStatus) {
+            if (data.domainStatus.active) {
+                if (data.domainStatus.daysUntilExpiry !== null && data.domainStatus.daysUntilExpiry < 30) {
+                    domPts = 5; domStat = 'warn'; domDisp = 'Expiring Soon';
+                    attention.push({ msg: `Domain expires in ${data.domainStatus.daysUntilExpiry} days`, type: 'warn' });
+                } else {
+                    domPts = 10; domStat = 'good'; domDisp = 'Healthy';
+                    good.push({ msg: 'Domain nameservers are active' });
+                }
+            } else {
+                domPts = 0; domStat = 'crit'; domDisp = 'Inactive';
+                attention.push({ msg: 'Domain is inactive (no active nameservers)', type: 'crit' });
+            }
+        }
+        categories['dom'] = { p: domPts, m: domMax, d: domDisp, s: domStat };
+
+        // 5. Email Security (15 pts)
+        let emlPts = 0;
+        let emlMax = 15;
+        let emlStat = 'neutral', emlDisp = 'Not checked';
+        if (data.security && data.security.email) {
+            const em = data.security.email;
+            if (!em.hasMx) {
+                // If there is no MX, it might not be meant for email, so we deduct some points for lack of protection
+                emlPts = 5; emlStat = 'warn'; emlDisp = 'No MX records';
+                attention.push({ msg: 'No MX records found for email capability', type: 'warn' });
+            } else {
+                if (em.hasSpf && em.hasDmarc) {
+                    emlPts = 15; emlStat = 'good'; emlDisp = 'Healthy';
+                    good.push({ msg: 'SPF and DMARC email security configured' });
+                } else if (em.hasSpf || em.hasDmarc) {
+                    emlPts = 10; emlStat = 'warn'; emlDisp = 'Partial';
+                    attention.push({ msg: 'SPF or DMARC configuration is missing', type: 'warn' });
+                } else {
+                    emlPts = 5; emlStat = 'crit'; emlDisp = 'Vulnerable';
+                    attention.push({ msg: 'Both SPF and DMARC are missing', type: 'crit' });
+                }
+            }
+        }
+        categories['eml'] = { p: emlPts, m: emlMax, d: emlDisp, s: emlStat };
+
+        // 6. Security Headers (20 pts)
+        let secPts = 0;
+        let secMax = 20;
+        let secStat = 'neutral', secDisp = 'Not checked';
+        if (data.security && data.security.headers) {
+            const sc = data.security.headers.score;
+            if (sc >= 3) {
+                secPts = 20; secStat = 'good'; secDisp = 'Healthy';
+                good.push({ msg: 'Key security headers are present' });
+            } else if (sc > 0) {
+                secPts = 10; secStat = 'warn'; secDisp = 'Fair';
+                attention.push({ msg: 'Some important security headers are missing', type: 'warn' });
+            } else {
+                secPts = 0; secStat = 'crit'; secDisp = 'Poor';
+                attention.push({ msg: 'Major security headers are not configured', type: 'crit' });
+            }
+        }
+        categories['sec'] = { p: secPts, m: secMax, d: secDisp, s: secStat };
+
+        // 7. Reputation (Only if available)
+        let repPts = 0;
+        let repMax = 0;
+        let repStat = 'neutral', repDisp = 'Not checked';
+        if (data.reputation) {
+            if (data.reputation.status === 'clear' || data.reputation.status === 'safe') {
+                repMax = 20; repPts = 20; repStat = 'good'; repDisp = 'Healthy';
+                good.push({ msg: 'No known unsafe status detected by Reputation checks' });
+            } else if (data.reputation.status === 'warning') {
+                repMax = 20; repPts = 0; repStat = 'crit'; repDisp = 'Warning';
+                attention.push({ msg: 'Reputation check returned a warning/threat', type: 'crit' });
+            } else {
+                // Unavailable -> not factored into denominator Max
+            }
+        }
+        categories['rep'] = { p: repPts, m: repMax, d: repDisp, s: repStat };
+
+        // Calculate score
+        for (const k in categories) {
+            maxPoints += categories[k].m;
+            earnedPoints += categories[k].p;
+        }
+
+        let score = maxPoints > 0 ? Math.round((earnedPoints / maxPoints) * 100) : 0;
+        let overallStat = "Good";
+        let overallClass = "status-good";
+        if (score < 60) {
+            overallStat = "Poor";
+            overallClass = "status-critical";
+        } else if (score < 80) {
+            overallStat = "Fair";
+            overallClass = "status-warning";
+        } else {
+            overallStat = "Good";
+            overallClass = "status-good";
+        }
+
+        document.getElementById('health-score-number').textContent = maxPoints > 0 ? score : '--';
+        const stEl = document.getElementById('health-score-status');
+        stEl.textContent = overallStat;
+        stEl.className = `health-score-status ${overallClass}`;
+        document.getElementById('health-attention-count').textContent = attention.length === 1 ? '1 thing needs attention' : `${attention.length} things need attention`;
+        // Add basis count line
+        const completedChecks = Object.values(categories).filter(c => c.m > 0).length;
+        const basisEl = document.getElementById('health-basis-count');
+        if (basisEl) basisEl.textContent = `Based on ${completedChecks} completed checks`;
+
+        // (Removed duplicate block; functionality already handled above)
+
+        // Breakdown bindings
+        for (const k in categories) {
+            const el = document.getElementById(`hlth-${k}`);
+            if (el) {
+                el.textContent = categories[k].d;
+                el.className = `health-val val-${categories[k].s.toLowerCase()}`;
+            }
+        }
+
+        // Findings
+        const attList = document.getElementById('findings-attention-list');
+        const gdList = document.getElementById('findings-good-list');
+
+        if (attention.length > 0) {
+            attList.innerHTML = attention.map(a => `<li class="${a.type}">${a.msg}</li>`).join('');
+        } else {
+            attList.innerHTML = '<li>None</li>';
+        }
+
+        if (good.length > 0) {
+            gdList.innerHTML = good.map(g => `<li>${g.msg}</li>`).join('');
+        } else {
+            gdList.innerHTML = '<li>None</li>';
+        }
+
+        healthPanel.classList.remove('hidden');
     }
 });
