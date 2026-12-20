@@ -604,13 +604,25 @@ app.post('/api/check', async (req, res) => {
     }
 });
 
+function validateDnsHostname(value) {
+    if (typeof value !== 'string') return null;
+    const hostname = value.trim().toLowerCase();
+    if (!hostname || hostname.length > 253 || /[\/:?#@\s]/.test(hostname)) return null;
+    const normalized = hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
+    const labels = normalized.split('.');
+    if (labels.length < 2 || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) return null;
+    return normalized;
+}
 // ─── /api/dns-propagation ──────────────────────────────────────────────────────
 app.post('/api/dns-propagation', async (req, res) => {
     let { domain, recordType = 'A' } = req.body;
-    if (!domain) return res.status(400).json({ error: 'Domain is required' });
+    const hostname = validateDnsHostname(domain);
+    const cleanType = String(recordType).toUpperCase();
+    const allowedRecordTypes = new Set(['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT']);
 
-    domain = domain.trim().toLowerCase();
-    const cleanType = recordType.toUpperCase();
+    if (!hostname) return res.status(400).json({ error: 'Enter a valid hostname or domain without a URL, path, port, or query.' });
+    if (!allowedRecordTypes.has(cleanType)) return res.status(400).json({ error: 'Unsupported DNS record type.' });
+    domain = hostname;
 
     const results = await Promise.all(DNS_RESOLVERS.map(async (resolver) => {
         const t0 = Date.now();
@@ -745,7 +757,7 @@ app.post('/api/dns-propagation', async (req, res) => {
 
     let explanationText = '';
     if (primaryValues.length === 0) {
-        explanationText = `No ${cleanType} records found for ${domain}.`;
+        explanationText = cleanType === 'CNAME' ? `No CNAME record found for ${domain}.` : `No ${cleanType} records found for ${domain}.`;
     } else if (respondingCount > 0) {
         explanationText = `${matchingCount} of ${respondingCount} responding resolvers are returning the current DNS value.`;
         const notes = [];

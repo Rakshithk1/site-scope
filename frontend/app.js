@@ -1,3 +1,5 @@
+import { isSupabaseConfigured, supabase } from './supabase.js';
+
 document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('check-form');
     const domainInput = document.getElementById('domain-input');
@@ -69,6 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const detDomPrivacy = document.getElementById('det-dom-privacy');
 
     // V2 DNS Propagation Checker Elements
+    const propagationHostnameInput = document.getElementById('propagation-hostname');
     const recordTypeSelect = document.getElementById('record-type-select');
     const recheckPropBtn = document.getElementById('recheck-prop-btn');
     const currentDnsValue = document.getElementById('current-dns-value');
@@ -89,9 +92,134 @@ document.addEventListener('DOMContentLoaded', () => {
     const techDetailContent = document.getElementById('tech-detail-content');
     const viewTechDetailBtn = document.getElementById('view-tech-detail-btn');
 
-    const API_BASE = 'http://localhost:5000/api';
-    let currentDomain = '';
+    // Existing background globe: subtle fine-pointer attraction without intercepting UI input.
+    const backgroundGlobe = document.querySelector('.background-network');
+    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const finePointerQuery = window.matchMedia('(pointer: fine)');
 
+    if (backgroundGlobe && !reducedMotionQuery.matches && finePointerQuery.matches) {
+        const globeMotion = { currentX: 0, currentY: 0, currentRotation: 0, targetX: 0, targetY: 0, targetRotation: 0, frame: null };
+        const renderGlobeMotion = () => {
+            globeMotion.currentX += (globeMotion.targetX - globeMotion.currentX) * 0.075;
+            globeMotion.currentY += (globeMotion.targetY - globeMotion.currentY) * 0.075;
+            globeMotion.currentRotation += (globeMotion.targetRotation - globeMotion.currentRotation) * 0.075;
+            backgroundGlobe.style.setProperty('--globe-motion-x', `${globeMotion.currentX.toFixed(2)}px`);
+            backgroundGlobe.style.setProperty('--globe-motion-y', `${globeMotion.currentY.toFixed(2)}px`);
+            backgroundGlobe.style.setProperty('--globe-motion-rotation', `${globeMotion.currentRotation.toFixed(3)}deg`);
+
+            const distance = Math.abs(globeMotion.targetX - globeMotion.currentX) + Math.abs(globeMotion.targetY - globeMotion.currentY) + Math.abs(globeMotion.targetRotation - globeMotion.currentRotation);
+            if (distance > 0.02) {
+                globeMotion.frame = requestAnimationFrame(renderGlobeMotion);
+            } else {
+                globeMotion.currentX = globeMotion.targetX;
+                globeMotion.currentY = globeMotion.targetY;
+                globeMotion.currentRotation = globeMotion.targetRotation;
+                backgroundGlobe.style.setProperty('--globe-motion-x', `${globeMotion.currentX}px`);
+                backgroundGlobe.style.setProperty('--globe-motion-y', `${globeMotion.currentY}px`);
+                backgroundGlobe.style.setProperty('--globe-motion-rotation', `${globeMotion.currentRotation}deg`);
+                globeMotion.frame = null;
+            }
+        };
+        const requestGlobeMotion = () => {
+            if (globeMotion.frame === null) globeMotion.frame = requestAnimationFrame(renderGlobeMotion);
+        };
+        const resetGlobeMotion = () => {
+            globeMotion.targetX = 0;
+            globeMotion.targetY = 0;
+            globeMotion.targetRotation = 0;
+            requestGlobeMotion();
+        };
+
+        window.addEventListener('pointermove', event => {
+            if (event.pointerType && event.pointerType !== 'mouse') return;
+            const normalizedX = (event.clientX / window.innerWidth - 0.5) * 2;
+            const normalizedY = (event.clientY / window.innerHeight - 0.5) * 2;
+            globeMotion.targetX = normalizedX * 12;
+            globeMotion.targetY = normalizedY * 8;
+            globeMotion.targetRotation = normalizedX * 1.2;
+            requestGlobeMotion();
+        }, { passive: true });
+        window.addEventListener('mouseout', event => { if (!event.relatedTarget) resetGlobeMotion(); }, { passive: true });
+        window.addEventListener('blur', resetGlobeMotion, { passive: true });
+    }
+    const API_BASE = 'http://localhost:5000/api';
+    const AUTH_RETURN_STORAGE_KEY = 'sitescope:auth-return';
+    const MONITORING_CONFIG_STORAGE_KEY = 'sitescope:monitoring-config';
+    let currentDomain = '';
+    let monitoringConfigDomain = '';
+    let currentSession = null;
+
+    const themeToggle = document.getElementById('theme-toggle');
+    let themeTransitionTimer = null;
+    const applyTheme = (theme, { animate = false } = {}) => {
+        const nextTheme = theme === 'dark' ? 'dark' : 'light';
+        const root = document.documentElement;
+        const shouldAnimate = animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (themeTransitionTimer) window.clearTimeout(themeTransitionTimer);
+        root.classList.remove('theme-transitioning');
+        delete root.dataset.themeTransition;
+        if (shouldAnimate) void root.offsetWidth;
+        root.dataset.theme = nextTheme;
+        if (themeToggle) {
+            const nextLabel = nextTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+            themeToggle.setAttribute('aria-label', nextLabel);
+            themeToggle.setAttribute('title', nextLabel);
+            themeToggle.setAttribute('aria-pressed', String(nextTheme === 'dark'));
+        }
+        if (shouldAnimate) {
+            root.dataset.themeTransition = `to-${nextTheme}`;
+            root.classList.add('theme-transitioning');
+            themeTransitionTimer = window.setTimeout(() => {
+                root.classList.remove('theme-transitioning');
+                delete root.dataset.themeTransition;
+            }, 560);
+        }
+    };
+
+    applyTheme(document.documentElement.dataset.theme);
+    if (themeToggle) {
+        themeToggle.addEventListener('click', () => {
+            const nextTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            applyTheme(nextTheme, { animate: true });
+            try { localStorage.setItem('sitescope:theme', nextTheme); } catch { /* Storage is optional. */ }
+        });
+    }
+
+    function escapeHtml(value) {
+        return String(value).replace(/[&<>'\"]/g, character => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+        }[character]));
+    }
+
+    async function copyTxtRecord(button) {
+        const value = button.closest('.txt-record-block')?.querySelector('.txt-record-value')?.textContent;
+        if (value === undefined) return;
+        try { await navigator.clipboard.writeText(value); }
+        catch {
+            const temporary = document.createElement('textarea');
+            temporary.value = value; temporary.setAttribute('readonly', '');
+            temporary.style.position = 'fixed'; temporary.style.opacity = '0';
+            document.body.append(temporary); temporary.select(); document.execCommand('copy'); temporary.remove();
+        }
+        const original = button.textContent; button.textContent = 'Copied';
+        setTimeout(() => { button.textContent = original; }, 1400);
+    }
+
+    function txtRecordsMarkup(records) {
+        const values = (Array.isArray(records) ? records : [records]).filter(value => value !== undefined && value !== null);
+        return `<div class="txt-record-list">${values.map(value => `<div class="txt-record-block"><code class="txt-record-value">${escapeHtml(value)}</code><button type="button" class="txt-copy-btn">Copy</button></div>`).join('')}</div>`;
+    }
+
+    function renderTxtRecords(container, records) {
+        container.classList.add('has-txt-records');
+        container.innerHTML = txtRecordsMarkup(records);
+        container.querySelectorAll('.txt-copy-btn').forEach(button => button.addEventListener('click', () => copyTxtRecord(button)));
+    }
+
+    function renderPlainDnsValue(container, value) {
+        container.classList.remove('has-txt-records');
+        container.textContent = value;
+    }
     // Handle Form Submit
     form.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -143,26 +271,32 @@ document.addEventListener('DOMContentLoaded', () => {
     const navMonitoring = document.getElementById('nav-monitoring');
     const assessmentSection = document.getElementById('assessment-section');
     const monitoringSection = document.getElementById('monitoring-section');
-    const signinSection = document.getElementById('signin-section');
-    const createAccountSection = document.getElementById('create-account-section');
 
     const monitoringDomainDisplay = document.getElementById('monitoring-domain-display');
+    const monAuthGate = document.getElementById('mon-auth-gate');
+    const monAnonymousActions = document.getElementById('mon-anonymous-actions');
+    const monAuthenticatedActions = document.getElementById('mon-authenticated-actions');
+    const monAuthUser = document.getElementById('mon-auth-user');
+    const monSaveBtn = document.getElementById('mon-save-btn');
+    const monLogoutBtn = document.getElementById('mon-logout-btn');
 
     function updateMonitoringUI(domain) {
-        if (monitoringDomainDisplay) monitoringDomainDisplay.textContent = domain || '—';
+        if (domain) monitoringConfigDomain = domain;
+        if (monitoringDomainDisplay) monitoringDomainDisplay.textContent = monitoringConfigDomain || '—';
     }
 
     const FREQ_LABELS = { '15': 'Every 15 min', '30': 'Every 30 min', '60': 'Every 1 hour', '360': 'Every 6 hours', '720': 'Every 12 hours', '1440': 'Every 24 hours' };
     const CHECK_NAMES = { 'check-availability': 'Website availability', 'check-ssl': 'SSL certificate expiry', 'check-domain': 'Domain expiry', 'check-dns': 'DNS changes' };
 
     function updateMonitoringSummary() {
-        if (!currentDomain) return;
+        const monitoringDomain = monitoringConfigDomain || currentDomain;
+        if (!monitoringDomain) return;
 
         const checkListEl = document.getElementById('mon-ready-checks');
         const freqEl = document.getElementById('mon-ready-freq');
         const domainEl = document.getElementById('mon-ready-domain');
 
-        if (domainEl) domainEl.textContent = currentDomain;
+        if (domainEl) domainEl.textContent = monitoringDomain;
 
         if (checkListEl) {
             const checks = [];
@@ -182,12 +316,135 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function getMonitoringConfig() {
+        const checks = {};
+        document.querySelectorAll('.mon-check-box').forEach(box => {
+            const checkId = box.closest('.mon-check-item')?.id;
+            if (checkId) checks[checkId] = box.getAttribute('data-checked') === 'true';
+        });
+        return {
+            domain: monitoringConfigDomain || currentDomain || '',
+            checks,
+            frequency: document.querySelector('.mon-freq-btn.active')?.dataset.value || '30'
+        };
+    }
+
+    function restoreMonitoringConfig() {
+        let savedConfig;
+        try {
+            savedConfig = JSON.parse(sessionStorage.getItem(MONITORING_CONFIG_STORAGE_KEY) || 'null');
+        } catch {
+            sessionStorage.removeItem(MONITORING_CONFIG_STORAGE_KEY);
+            return;
+        }
+        if (!savedConfig) return;
+
+        if (savedConfig.domain) updateMonitoringUI(savedConfig.domain);
+        Object.entries(savedConfig.checks || {}).forEach(([checkId, checked]) => {
+            const item = document.getElementById(checkId);
+            const box = item?.querySelector('.mon-check-box');
+            if (!box) return;
+            box.setAttribute('data-checked', checked ? 'true' : 'false');
+            box.setAttribute('aria-checked', checked ? 'true' : 'false');
+            item.classList.toggle('checked', Boolean(checked));
+        });
+        const frequencyButton = document.querySelector(`.mon-freq-btn[data-value="${savedConfig.frequency}"]`);
+        if (frequencyButton) {
+            document.querySelectorAll('.mon-freq-btn').forEach(button => button.classList.remove('active'));
+            frequencyButton.classList.add('active');
+        }
+        updateMonitoringSummary();
+    }
+
+    function showAuthError(message) {
+        if (!errorMsg) return;
+        errorMsg.textContent = message;
+        errorMsg.classList.remove('hidden');
+    }
+
+    function renderAuthentication(session) {
+        currentSession = session || null;
+        const isAuthenticated = Boolean(currentSession?.user);
+        if (monAnonymousActions) monAnonymousActions.classList.toggle('hidden', isAuthenticated);
+        if (monAuthenticatedActions) monAuthenticatedActions.classList.toggle('hidden', !isAuthenticated);
+        if (monAuthGate) monAuthGate.classList.toggle('is-authenticated', isAuthenticated);
+        if (monAuthUser) {
+            monAuthUser.textContent = isAuthenticated
+                ? `Signed in as ${currentSession.user.email || 'Google user'}`
+                : '';
+        }
+    }
+
+    async function startGoogleSignIn() {
+        if (!supabase || !isSupabaseConfigured) {
+            showAuthError('Google sign-in is not configured for this SiteScope deployment.');
+            return;
+        }
+        try {
+            sessionStorage.setItem(MONITORING_CONFIG_STORAGE_KEY, JSON.stringify(getMonitoringConfig()));
+            sessionStorage.setItem(AUTH_RETURN_STORAGE_KEY, 'monitoring');
+            const { error } = await supabase.auth.signInWithOAuth({
+                provider: 'google',
+                options: { redirectTo: `${window.location.origin}${window.location.pathname}` }
+            });
+            if (error) throw error;
+        } catch (error) {
+            showAuthError(error.message || 'Unable to start Google sign-in. Please try again.');
+        }
+    }
+
+    function saveMonitoringConfig() {
+        if (!currentSession?.user) {
+            startGoogleSignIn();
+            return;
+        }
+        try {
+            localStorage.setItem(`sitescope:monitoring-config:${currentSession.user.id}`, JSON.stringify(getMonitoringConfig()));
+            if (monAuthUser) monAuthUser.textContent = 'Monitoring settings saved in this browser.';
+        } catch {
+            showAuthError('Unable to save monitoring settings in this browser.');
+        }
+    }
+
+    async function signOut() {
+        if (!supabase) return;
+        const { error } = await supabase.auth.signOut();
+        if (error) {
+            showAuthError(error.message || 'Unable to sign out. Please try again.');
+            return;
+        }
+        renderAuthentication(null);
+    }
+
+    async function initializeAuthentication() {
+        if (!supabase || !isSupabaseConfigured) {
+            renderAuthentication(null);
+            return;
+        }
+        const { data, error } = await supabase.auth.getSession();
+        if (error) showAuthError('Unable to restore your sign-in session.');
+        renderAuthentication(data?.session || null);
+        if (data?.session && sessionStorage.getItem(AUTH_RETURN_STORAGE_KEY) === 'monitoring') {
+            restoreMonitoringConfig();
+            sessionStorage.removeItem(AUTH_RETURN_STORAGE_KEY);
+            showMonitoring();
+        }
+        supabase.auth.onAuthStateChange((event, session) => {
+            renderAuthentication(session);
+            if (event === 'SIGNED_IN' && sessionStorage.getItem(AUTH_RETURN_STORAGE_KEY) === 'monitoring') {
+                window.setTimeout(() => {
+                    restoreMonitoringConfig();
+                    sessionStorage.removeItem(AUTH_RETURN_STORAGE_KEY);
+                    showMonitoring();
+                }, 0);
+            }
+        });
+    }
+
     function hideAllMainSections() {
         if (resultsSection) resultsSection.classList.add('hidden');
         if (assessmentSection) assessmentSection.classList.add('hidden');
         if (monitoringSection) monitoringSection.classList.add('hidden');
-        if (signinSection) signinSection.classList.add('hidden');
-        if (createAccountSection) createAccountSection.classList.add('hidden');
     }
 
     function showOverview() {
@@ -218,34 +475,16 @@ document.addEventListener('DOMContentLoaded', () => {
         updateMonitoringSummary();
     }
 
-    function showSignIn() {
-        hideAllMainSections();
-        if (signinSection) signinSection.classList.remove('hidden');
-    }
-
-    function showCreateAccount() {
-        hideAllMainSections();
-        if (createAccountSection) createAccountSection.classList.remove('hidden');
-    }
-
     if (navOverview) navOverview.addEventListener('click', (e) => { e.preventDefault(); showOverview(); });
     if (navAssessment) navAssessment.addEventListener('click', (e) => { e.preventDefault(); showAssessment(); });
     if (navMonitoring) navMonitoring.addEventListener('click', (e) => { e.preventDefault(); showMonitoring(); });
 
     // Auth flows
     const monSigninBtn = document.getElementById('mon-signin-btn');
-    const monCreateBtn = document.getElementById('mon-create-btn');
-    const linkToSignin = document.getElementById('link-to-signin');
-    const linkToCreate = document.getElementById('link-to-create');
 
-    if (monSigninBtn) monSigninBtn.addEventListener('click', showSignIn);
-    if (monCreateBtn) monCreateBtn.addEventListener('click', showCreateAccount);
-    if (linkToSignin) linkToSignin.addEventListener('click', showSignIn);
-    if (linkToCreate) linkToCreate.addEventListener('click', showCreateAccount);
-
-    document.querySelectorAll('.auth-back-btn').forEach(btn => {
-        btn.addEventListener('click', showMonitoring);
-    });
+    if (monSigninBtn) monSigninBtn.addEventListener('click', startGoogleSignIn);
+    if (monSaveBtn) monSaveBtn.addEventListener('click', saveMonitoringConfig);
+    if (monLogoutBtn) monLogoutBtn.addEventListener('click', signOut);
 
     // Checkbox toggles for monitoring checks
     document.querySelectorAll('.mon-check-box').forEach(box => {
@@ -490,16 +729,21 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // V2 DNS Propagation Record Type Dropdown & Recheck Button
-    recordTypeSelect.addEventListener('change', () => {
-        if (currentDomain) {
-            fetchDnsPropagation(currentDomain, recordTypeSelect.value);
+    // DNS Propagation controls are independent from the main website analysis.
+    recheckPropBtn.addEventListener('click', () => {
+        const hostname = propagationHostnameInput.value.trim();
+        if (!hostname) {
+            propExplanation.textContent = 'Enter a hostname or domain to check propagation.';
+            propagationHostnameInput.focus();
+            return;
         }
+        fetchDnsPropagation(hostname, recordTypeSelect.value);
     });
 
-    recheckPropBtn.addEventListener('click', () => {
-        if (currentDomain) {
-            fetchDnsPropagation(currentDomain, recordTypeSelect.value);
+    propagationHostnameInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            recheckPropBtn.click();
         }
     });
 
@@ -540,8 +784,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (topNav) topNav.classList.remove('hidden');
             showOverview();
 
-            // Fetch propagation automatically for currently selected record type
-            fetchDnsPropagation(domain, recordTypeSelect.value);
+            // Default this independent lookup to the analyzed domain without changing scan state.
+            propagationHostnameInput.value = data.domain;
+            fetchDnsPropagation(data.domain, recordTypeSelect.value);
 
         } catch (error) {
             errorMsg.textContent = error.message || 'Unable to connect to SiteScope backend service.';
@@ -552,6 +797,20 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function renderStatusChips(container, statuses) {
+        const values = (Array.isArray(statuses) ? statuses : [statuses])
+            .flatMap(status => typeof status === 'string' ? status.split(/\s*,\s*/) : [status])
+            .map(status => String(status).trim())
+            .filter(Boolean);
+
+        container.replaceChildren(...values.map(status => {
+            const chip = document.createElement('span');
+            chip.className = 'status-chip';
+            chip.textContent = status;
+            return chip;
+        }));
+        container.classList.add('status-chip-list');
+    }
     function renderTopSummary(data) {
         // 1. WEBSITE CARD & TAB
         if (data.website && data.website.reachable) {
@@ -629,7 +888,7 @@ document.addEventListener('DOMContentLoaded', () => {
             detDnsCname.textContent = fmt(data.dns.CNAME);
             detDnsMx.textContent = fmt(data.dns.MX);
             detDnsNs.textContent = fmt(data.dns.NS);
-            detDnsTxt.textContent = fmt(data.dns.TXT);
+            renderTxtRecords(detDnsTxt, data.dns.TXT);
         } else {
             sumDnsDot.innerHTML = '<span class="status-dot dot-danger"></span> Issue';
             sumDnsIp.textContent = 'No IP resolved';
@@ -639,7 +898,7 @@ document.addEventListener('DOMContentLoaded', () => {
             detDnsCname.textContent = 'None';
             detDnsMx.textContent = 'None';
             detDnsNs.textContent = 'None';
-            detDnsTxt.textContent = 'None';
+            renderPlainDnsValue(detDnsTxt, 'None');
         }
 
         // 4. DOMAIN STATUS CARD & TAB
@@ -656,7 +915,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (detDomCreated) detDomCreated.textContent = data.rdap?.creationDate ? new Date(data.rdap.creationDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A';
             if (detDomUpdated) detDomUpdated.textContent = data.rdap?.updatedDate ? new Date(data.rdap.updatedDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A';
             if (detDomExpires) detDomExpires.textContent = data.domainStatus?.expiryDate || (data.rdap?.expiryDate ? new Date(data.rdap.expiryDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A');
-            if (detDomStatus) detDomStatus.textContent = data.rdap?.status || (data.domainStatus?.active ? 'Active' : 'Inactive');
+            if (detDomStatus) renderStatusChips(detDomStatus, data.rdap?.status || (data.domainStatus?.active ? 'Active' : 'Inactive'));
             if (detDomNs) detDomNs.textContent = (data.dns?.NS || []).join(', ') || 'None';
             if (detDomPrivacy) detDomPrivacy.textContent = data.rdap?.privacyNotice || 'Registrant information is not publicly available in the returned RDAP data.';
         } else {
@@ -669,7 +928,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (detDomCreated) detDomCreated.textContent = 'N/A';
             if (detDomUpdated) detDomUpdated.textContent = 'N/A';
             if (detDomExpires) detDomExpires.textContent = 'N/A';
-            if (detDomStatus) detDomStatus.textContent = 'Inactive / Issue';
+            if (detDomStatus) renderStatusChips(detDomStatus, 'Inactive / Issue');
             if (detDomNs) detDomNs.textContent = 'None';
             if (detDomPrivacy) detDomPrivacy.textContent = 'N/A';
         }
@@ -861,7 +1120,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }).join('');
     }
 
-    async function fetchDnsPropagation(domain, recordType) {
+    async function fetchDnsPropagation(hostname, recordType) {
         currentDnsValue.textContent = 'Querying...';
         propMatchCount.textContent = 'Querying resolvers...';
         if (propPercentageBadge) propPercentageBadge.textContent = '0%';
@@ -882,7 +1141,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await fetch(`${API_BASE}/dns-propagation`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ domain, recordType })
+                body: JSON.stringify({ domain: hostname, recordType })
             });
 
             const data = await response.json();
@@ -894,7 +1153,7 @@ document.addEventListener('DOMContentLoaded', () => {
             currentDnsValue.textContent = 'No record found';
             propMatchCount.textContent = 'Query Error';
             if (propPercentageBadge) propPercentageBadge.textContent = '0%';
-            propExplanation.textContent = 'Could not retrieve DNS propagation data for this record.';
+            propExplanation.textContent = err.message || 'Could not retrieve DNS propagation data for this record.';
             propProgressFill.style.width = '0%';
             propTableBody.innerHTML = `
                 <tr>
@@ -908,7 +1167,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderPropagationSection(data) {
-        currentDnsValue.textContent = data.primaryValue || 'No record found';
+        if (data.recordType === 'TXT') {
+            renderTxtRecords(currentDnsValue, data.primaryValues || []);
+        } else {
+            renderPlainDnsValue(currentDnsValue, data.primaryValue || 'No record found');
+        }
         // Compute resolver statistics
         const totalResolvers = data.resolvers ? data.resolvers.length : 0;
         const respondingResolvers = data.resolvers ? data.resolvers.filter(r => r.computedStatus !== 'Unavailable').length : 0;
@@ -925,7 +1188,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (propNoRecordInfo) propNoRecordInfo.textContent = `${noRecordResolvers} responders returned no record.`;
         if (propUnavailableInfo) propUnavailableInfo.textContent = `${unavailableResolvers} resolvers were unavailable.`;
         if (propPercentageBadge) if (propPercentageBadge) propPercentageBadge.textContent = `${data.percentage}%`;
-        propExplanation.textContent = `${data.percentage}% of responding resolvers match.`;
+        propExplanation.textContent = data.primaryValues?.length ? `${data.percentage}% of responding resolvers match.` : (data.explanationText || `No ${data.recordType} records found.`);
         propProgressFill.style.width = `${data.percentage}%`;
 
         if (!data.resolvers || data.resolvers.length === 0) {
@@ -954,11 +1217,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 <tr>
                     <td><strong>${r.name || r.provider}</strong></td>
                     <td>${r.provider}</td>
-                    <td><code>${returnedVal}</code></td>
+                    <td class="dns-value-cell">${data.recordType === 'TXT' ? txtRecordsMarkup(r.values || []) : `<code>${escapeHtml(returnedVal)}</code>`}</td>
                     <td class="text-right">${statusText}</td>
                 </tr>
             `;
         }).join('');
+        propTableBody.querySelectorAll('.txt-copy-btn').forEach(button => button.addEventListener('click', () => copyTxtRecord(button)));
 
         // Render Collapsible Technical Query Details Table
         techDetailsBody.innerHTML = data.resolvers.map(r => `
@@ -1240,4 +1504,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         healthPanel.classList.remove('hidden');
     }
+
+    initializeAuthentication();
 });

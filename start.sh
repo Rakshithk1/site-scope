@@ -59,7 +59,7 @@ else
   echo $! >"$FRONTEND_PID_FILE"
 fi
 
-FRONTEND_PORT=5173  # Default as per existing configuration
+FRONTEND_PORT=5174  # SiteScope frontend port (Uptime+ uses 5173)
 
 # ---------- Health checks ----------
 wait_for_port() {
